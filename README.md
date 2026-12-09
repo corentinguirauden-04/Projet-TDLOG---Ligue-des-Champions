@@ -49,6 +49,7 @@ Projet-TDLOG---Ligue-des-Champions/
 │   │   ├── classements/{1..36}.png
 │   │   ├── classement_global.png
 │   │   ├── seuils_points_top_8_16_24.png
+│   │   ├── en/                          # Version anglaise des mêmes graphiques PNG
 │   │   ├── probabilites_equipes.csv
 │   │   └── matchs_restants.json
 │   ├── beyondelo/
@@ -93,8 +94,9 @@ Par défaut, **500 000 simulations Monte Carlo** sont exécutées (`seed=42`) et
 - `equipes/<club>/seuils_points.png` : probabilités d'issue finale (Top 8 / barrages / éliminé) selon le total final de points atteignable par ce club (en tenant compte de sa différence de buts) ;
 - `equipes/<club>/matchs_cles.png`, `matchs_cles_top8.png`, `matchs_cles_top24.png` : Top 10 des matchs restants les plus décisifs selon 3 indicateurs au choix — écart de classement moyen (en places), écart de probabilité de **Top 8** (%) et écart de probabilité de **Top 24** (%) ;
 - `classements/1.png` à `36.png` : distribution du nombre de points du club terminant exactement à la place `x` (moyenne, écart-type, plage 80 %, score le plus fréquent) ;
-- `classement_global.png` : vue globale des 36 clubs en barres empilées Top 8 / barrages / éliminé ;
+- `classement_global.png` : vue globale des 36 clubs triés par ordre de leur classement actuel en barres empilées Top 8 / barrages / éliminé ;
 - `seuils_points_top_8_16_24.png` : barres empilées à 100 % indiquant la probabilité d'issue finale selon le nombre de points (avec moyenne, écart-type et mode des seuils Top 8 / 16 / 24) ;
+- `en/` : version anglaise de l'ensemble des graphiques ci-dessus (générée par défaut avec `--lang all`, ou filtrable via `--lang fr` / `--lang en`) ;
 - `probabilites_equipes.csv` : tableau CSV complet des probabilités (y compris chacune des 36 places) ;
 - `matchs_restants.json` : probabilités (1 / N / 2) et importance au classement final (en places) de chaque affiche restante pour les deux clubs.
 
@@ -117,7 +119,7 @@ python web_app.py --host 0.0.0.0
 Puis ouvrir `http://<IPv4-du-PC>:8000` (`ipconfig` sous Windows).
 
 **Onglets disponibles dans l'interface :**
-- **Barre de contrôle :** choix de la source (**ClubElo**, **beyondELO**, **Personnalisé**), nombre de scénarios (`20 000` à `1 000 000`, `500 000` par défaut), recalcul à la volée, et éditeur des 36 notes en mode *Personnalisé* (entiers entre `500` et `3 000`, réinitialisation en un clic).
+- **Barre de contrôle :** choix de la source (**ClubElo**, **beyondELO**, **Personnalisé**), sélecteur de **langue des graphiques (`FR` / `EN`)** sans changer la langue du site, nombre de scénarios (`20 000` à `1 000 000`, `500 000` par défaut), recalcul à la volée, et éditeur des 36 notes en mode *Personnalisé* (entiers entre `500` et `3 000`, réinitialisation en un clic).
 - **Accueil & Repères :** 4 paliers clés (grands favoris, bataille Top 8, cœur du peloton Top 16, fil du rasoir Top 24) + focus clubs français (PSG, Lille, Lens).
 - **Explorateur par Club :** fiche complète, 6 graphiques interactifs (classement, points, seuils de points propres au club, matchs décisifs par classement / Top 8 / Top 24) avec zoom plein écran et onglet *Calendrier à venir*.
 - **Classement & Seuils :** tableau triable/filtrable, vue globale graphique, seuils empilés par points et explorateur **Points par place (1re–36e)**.

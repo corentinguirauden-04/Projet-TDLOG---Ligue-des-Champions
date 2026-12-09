@@ -281,36 +281,74 @@ class TestVisualization(unittest.TestCase):
         self.assertEqual(visualization.pct(0.5), "50.0 %")
         self.assertEqual(visualization.pct(0.9999), ">99.9 %")
         self.assertEqual(visualization.pct(1.0), "100.0 %")
+        self.assertEqual(visualization.pct(0.0, lang="en"), "0.0%")
+        self.assertEqual(visualization.pct(0.0001, lang="en"), "<0.1%")
+        self.assertEqual(visualization.pct(0.5, lang="en"), "50.0%")
+        self.assertEqual(visualization.pct(0.9999, lang="en"), ">99.9%")
+        self.assertEqual(visualization.pct(1.0, lang="en"), "100.0%")
+
+    def test_english_ordinals_and_labels(self) -> None:
+        self.assertEqual(visualization._ordinal_en(1), "1st")
+        self.assertEqual(visualization._ordinal_en(2), "2nd")
+        self.assertEqual(visualization._ordinal_en(3), "3rd")
+        self.assertEqual(visualization._ordinal_en(4), "4th")
+        self.assertEqual(visualization._ordinal_en(11), "11th")
+        self.assertEqual(visualization._ordinal_en(12), "12th")
+        self.assertEqual(visualization._ordinal_en(13), "13th")
+        self.assertEqual(visualization._ordinal_en(21), "21st")
+        self.assertEqual(visualization._ordinal_en(22), "22nd")
+        self.assertEqual(visualization._ordinal_en(23), "23rd")
+        self.assertEqual(visualization._ordinal_en(36), "36th")
+
+        with patch.object(data, "today_date", return_value=date(2026, 11, 26)):
+            label_en = visualization._matchday_date_label(
+                {"n_played": 90, "remaining": data.REMAINING[:54], "elo_date": "2026-11-26"},
+                lang="en",
+            )
+            self.assertEqual(label_en, "After Matchday 5, as of 26 November 2026")
+        with self.assertRaises(ValueError):
+            visualization.pct(0.5, lang="de")
+
+    def test_overview_orders_teams_by_current_rank(self) -> None:
+        sim = simulation.simulate(n_sims=200, seed=42, elo=data.DEFAULT_ELO, elo_date="2026-11-22")
+        table = simulation.current_table()
+        qualifications = simulation.qualification_probs(sim)
+        order = visualization._overview_team_order(table, qualifications)
+        expected = [row["team"] for row in sorted(table, key=lambda r: r["rank"])]
+        self.assertEqual(order, expected)
 
     def test_render_all_chart_types_smoke(self) -> None:
         sim = simulation.simulate(n_sims=200, seed=42, elo=data.DEFAULT_ELO, elo_date="2026-11-22")
         table = simulation.current_table()
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            paths = [
-                tmp_dir / "classement.png",
-                tmp_dir / "points.png",
-                tmp_dir / "seuils_points.png",
-                tmp_dir / "matchs_cles.png",
-                tmp_dir / "matchs_cles_top8.png",
-                tmp_dir / "matchs_cles_top24.png",
-                tmp_dir / "pos_8.png",
-                tmp_dir / "overview.png",
-                tmp_dir / "thresholds.png",
-                tmp_dir / "scenario.png",
-            ]
-            visualization.team_card("PSG", sim, table, paths[0])
-            visualization.team_points_card("PSG", sim, table, paths[1])
-            visualization.team_points_thresholds_card("PSG", sim, table, paths[2])
-            visualization.team_important_matches_card("PSG", sim, table, paths[3], metric="rank")
-            visualization.team_important_matches_card("PSG", sim, table, paths[4], metric="top8")
-            visualization.team_important_matches_card("PSG", sim, table, paths[5], metric="top24")
-            visualization.position_points_card(8, sim, paths[6])
-            visualization.overview(sim, table, paths[7])
-            visualization.points_thresholds_card(sim, paths[8])
-            visualization.objectives_card(sim, {"PSG": 8, "Lens": 24}, paths[9])
-            for path in paths:
-                self.assertTrue(path.is_file() and path.stat().st_size > 1000, f"Image invalide : {path}")
+            for lang in ("fr", "en"):
+                lang_dir = tmp_dir / lang
+                lang_dir.mkdir()
+                paths = [
+                    lang_dir / "classement.png",
+                    lang_dir / "points.png",
+                    lang_dir / "seuils_points.png",
+                    lang_dir / "matchs_cles.png",
+                    lang_dir / "matchs_cles_top8.png",
+                    lang_dir / "matchs_cles_top24.png",
+                    lang_dir / "pos_8.png",
+                    lang_dir / "overview.png",
+                    lang_dir / "thresholds.png",
+                    lang_dir / "scenario.png",
+                ]
+                visualization.team_card("PSG", sim, table, paths[0], lang=lang)
+                visualization.team_points_card("PSG", sim, table, paths[1], lang=lang)
+                visualization.team_points_thresholds_card("PSG", sim, table, paths[2], lang=lang)
+                visualization.team_important_matches_card("PSG", sim, table, paths[3], metric="rank", lang=lang)
+                visualization.team_important_matches_card("PSG", sim, table, paths[4], metric="top8", lang=lang)
+                visualization.team_important_matches_card("PSG", sim, table, paths[5], metric="top24", lang=lang)
+                visualization.position_points_card(8, sim, paths[6], lang=lang)
+                visualization.overview(sim, table, paths[7], lang=lang)
+                visualization.points_thresholds_card(sim, paths[8], lang=lang)
+                visualization.objectives_card(sim, {"PSG": 8, "Lens": 24}, paths[9], lang=lang)
+                for path in paths:
+                    self.assertTrue(path.is_file() and path.stat().st_size > 1000, f"Image invalide ({lang}) : {path}")
 
 
 class TestWebController(unittest.TestCase):
@@ -356,8 +394,10 @@ class TestWebController(unittest.TestCase):
     def test_http_routes_hermetic(self) -> None:
         for route, expected_fragment in (
             ("/", "OBSERVATOIRE LIGUE DES CHAMPIONS"),
+            ("/", "chart-lang-buttons"),
             ("/styles.css", "--top8"),
             ("/app.js", "renderRankPointsChart"),
+            ("/app.js", "setChartLang"),
         ):
             status, raw = self._dispatch_request("GET", route)
             self.assertEqual(status, 200)

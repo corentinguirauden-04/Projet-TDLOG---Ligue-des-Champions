@@ -1,7 +1,25 @@
+function readStoredChartLang() {
+  try {
+    const saved = window.localStorage.getItem("ldc_chart_lang");
+    return saved === "en" ? "en" : "fr";
+  } catch (_err) {
+    return "fr";
+  }
+}
+
+function saveStoredChartLang(lang) {
+  try {
+    window.localStorage.setItem("ldc_chart_lang", lang);
+  } catch (_err) {
+    // Ignore storage errors (navigation privée / restrictions navigateur).
+  }
+}
+
 const state = {
   sources: [],
   activeSource: "clubelo",
   outputFolder: "clubelo",
+  chartLang: readStoredChartLang(),
   available: true,
   matchday: 4,
   matchdayInProgress: null,
@@ -170,6 +188,8 @@ async function loadState(source = null) {
   }
 
   renderSourceButtons();
+  renderChartLangButtons();
+  checkChartLangAvailability();
   renderManualEditor();
   renderHomeTiers();
   renderFrenchFocus();
@@ -180,6 +200,46 @@ async function loadState(source = null) {
   renderCalendarFilter();
   renderCalendarMatchdays();
   renderCalendar();
+}
+
+function chartUrl(relativePath) {
+  const langPrefix = state.chartLang === "en" ? "/en" : "";
+  return `/outputs/${state.outputFolder}${langPrefix}/${relativePath}?t=${state.cacheBust}`;
+}
+
+function activeSourceMeta() {
+  return state.sources.find(src => src.id === state.activeSource) || null;
+}
+
+function renderChartLangButtons() {
+  document.querySelectorAll("#chart-lang-buttons .pill-btn").forEach(btn => {
+    const isActive = btn.dataset.chartLang === state.chartLang;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  });
+}
+
+function checkChartLangAvailability() {
+  const src = activeSourceMeta();
+  if (state.chartLang === "en" && src && src.en_available === false) {
+    setStatus(
+      "Les graphiques en anglais ne sont pas encore générés pour ce modèle. Cliquez sur « Recalculer les projections ».",
+      "err"
+    );
+  }
+}
+
+function setChartLang(lang) {
+  const normalized = lang === "en" ? "en" : "fr";
+  if (state.chartLang === normalized) return;
+  state.chartLang = normalized;
+  saveStoredChartLang(normalized);
+  renderChartLangButtons();
+  setStatus("");
+  checkChartLangAvailability();
+  renderClubExplorer();
+  renderStandingsPage();
+  renderDuelPage();
 }
 
 function renderSourceButtons() {
@@ -412,8 +472,7 @@ function renderClubExplorer() {
   const captionEl = document.getElementById("club-chart-caption");
   const zoomHint = document.getElementById("club-zoom-hint");
   const metricBar = document.getElementById("club-key-metric-bar");
-  const base = `/outputs/${state.outputFolder}/equipes/${club.slug}`;
-  const q = `?t=${state.cacheBust}`;
+  const teamPath = `equipes/${club.slug}`;
   const display = document.getElementById("club-chart-display");
 
   const keyMetricFile = state.activeKeyMetric === "top8"
@@ -432,17 +491,17 @@ function renderClubExplorer() {
     captionEl.textContent = chartDescriptions.all;
     display.innerHTML = `
       <div class="quad-chart-grid">
-        <img src="${base}/classement.png${q}" alt="Classement ${club.team}" onclick="openLightbox(this.src)">
-        <img src="${base}/points.png${q}" alt="Points ${club.team}" onclick="openLightbox(this.src)">
-        <img src="${base}/seuils_points.png${q}" alt="Seuils de points ${club.team}" onclick="openLightbox(this.src)">
-        <img src="${base}/${keyMetricFile}.png${q}" alt="Matchs clés ${club.team}" onclick="openLightbox(this.src)">
+        <img src="${chartUrl(`${teamPath}/classement.png`)}" alt="Classement ${club.team}" onclick="openLightbox(this.src)">
+        <img src="${chartUrl(`${teamPath}/points.png`)}" alt="Points ${club.team}" onclick="openLightbox(this.src)">
+        <img src="${chartUrl(`${teamPath}/seuils_points.png`)}" alt="Seuils de points ${club.team}" onclick="openLightbox(this.src)">
+        <img src="${chartUrl(`${teamPath}/${keyMetricFile}.png`)}" alt="Matchs clés ${club.team}" onclick="openLightbox(this.src)">
       </div>
     `;
   } else {
     if (zoomHint) zoomHint.style.display = "";
     const fileKey = state.activeChart === "matchs_cles" ? keyMetricFile : state.activeChart;
     captionEl.textContent = chartDescriptions[fileKey] || chartDescriptions[state.activeChart];
-    const src = `${base}/${fileKey}.png${q}`;
+    const src = chartUrl(`${teamPath}/${fileKey}.png`);
     display.innerHTML = `
       <div class="single-chart-wrap">
         <img src="${src}" alt="${fileKey} ${club.team}" onclick="openLightbox(this.src)">
@@ -499,17 +558,16 @@ function renderRankPointsChart() {
 
   const img = document.getElementById("img-rank-points");
   if (img) {
-    img.src = `/outputs/${state.outputFolder}/classements/${state.selectedRankPos}.png?t=${state.cacheBust}`;
+    img.src = chartUrl(`classements/${state.selectedRankPos}.png`);
     img.onclick = () => openLightbox(img.src);
   }
 }
 
 function renderStandingsPage() {
-  const q = `?t=${state.cacheBust}`;
   const ovImg = document.getElementById("img-global-overview");
   const thImg = document.getElementById("img-global-thresholds");
-  ovImg.src = `/outputs/${state.outputFolder}/classement_global.png${q}`;
-  thImg.src = `/outputs/${state.outputFolder}/seuils_points_top_8_16_24.png${q}`;
+  ovImg.src = chartUrl("classement_global.png");
+  thImg.src = chartUrl("seuils_points_top_8_16_24.png");
   ovImg.onclick = () => openLightbox(ovImg.src);
   thImg.onclick = () => openLightbox(thImg.src);
   renderRankPointsChart();
@@ -616,13 +674,12 @@ function renderDuelPage() {
     </table>
   `;
 
-  const q = `?t=${state.cacheBust}`;
   document.getElementById("duel-charts").innerHTML = `
     <div>
-      <img src="/outputs/${state.outputFolder}/equipes/${a.slug}/classement.png${q}" alt="${a.team}" onclick="openLightbox(this.src)">
+      <img src="${chartUrl(`equipes/${a.slug}/classement.png`)}" alt="${a.team}" onclick="openLightbox(this.src)">
     </div>
     <div>
-      <img src="/outputs/${state.outputFolder}/equipes/${b.slug}/classement.png${q}" alt="${b.team}" onclick="openLightbox(this.src)">
+      <img src="${chartUrl(`equipes/${b.slug}/classement.png`)}" alt="${b.team}" onclick="openLightbox(this.src)">
     </div>
   `;
 }
@@ -993,6 +1050,10 @@ function renderCalendar() {
 /* Écouteurs d'événements */
 document.querySelectorAll("#main-nav .nav-tab").forEach(btn => {
   btn.onclick = () => navigateTo(btn.dataset.page);
+});
+
+document.querySelectorAll("#chart-lang-buttons .pill-btn").forEach(btn => {
+  btn.onclick = () => setChartLang(btn.dataset.chartLang);
 });
 
 document.getElementById("toggle-manual-editor").onclick = () => {

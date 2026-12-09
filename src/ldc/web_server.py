@@ -44,12 +44,13 @@ _STATIC_ASSETS = {"/styles.css": "styles.css", "/app.js": "app.js"}
 
 
 def _source_status() -> list[dict]:
-    """Indique pour chaque source si ses projections sont déjà générées."""
+    """Indique pour chaque source si ses projections (FR et EN) sont déjà générées."""
     return [
         {
             "id": src,
             "label": SOURCE_LABELS[src],
             "available": (OUTPUTS_DIR / src / "probabilites_equipes.csv").is_file(),
+            "en_available": (OUTPUTS_DIR / src / "en" / "classement_global.png").is_file(),
             "folder": src,
         }
         for src in SOURCES

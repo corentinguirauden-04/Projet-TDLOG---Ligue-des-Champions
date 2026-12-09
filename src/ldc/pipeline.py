@@ -150,6 +150,68 @@ def _prepare_elo_source(
     )
 
 
+def _render_charts_for_language(
+    lang: str,
+    target_dir: Path,
+    sim: dict,
+    current_table: list[dict],
+    rank_dist,
+    qualifications: dict[str, dict[str, float]],
+    importance: dict[str, list[dict]],
+    pts_by_rank,
+    n_sims: int,
+) -> tuple[Path, Path, Path, Path]:
+    """Génère l'ensemble des graphiques PNG pour une langue donnée (`fr` ou `en`)."""
+    team_output_dir = target_dir / "equipes"
+    ranking_output_dir = target_dir / "classements"
+    team_output_dir.mkdir(parents=True, exist_ok=True)
+    ranking_output_dir.mkdir(parents=True, exist_ok=True)
+
+    for index, team in enumerate(ldc_data.TEAMS, start=1):
+        team_dir_name = safe_filename(team)
+        per_team_dir = team_output_dir / team_dir_name
+        per_team_dir.mkdir(parents=True, exist_ok=True)
+        viz.team_card(
+            team, sim, current_table, per_team_dir / "classement.png",
+            n_sims=n_sims, rank_dist=rank_dist, qualifications=qualifications, lang=lang,
+        )
+        viz.team_points_card(
+            team, sim, current_table, per_team_dir / "points.png",
+            n_sims=n_sims, qualifications=qualifications, lang=lang,
+        )
+        viz.team_points_thresholds_card(
+            team, sim, current_table, per_team_dir / "seuils_points.png",
+            n_sims=n_sims, qualifications=qualifications, lang=lang,
+        )
+        viz.team_important_matches_card(
+            team, sim, current_table, per_team_dir / "matchs_cles.png",
+            n_sims=n_sims, importance=importance, metric="rank", lang=lang,
+        )
+        viz.team_important_matches_card(
+            team, sim, current_table, per_team_dir / "matchs_cles_top8.png",
+            n_sims=n_sims, importance=importance, metric="top8", lang=lang,
+        )
+        viz.team_important_matches_card(
+            team, sim, current_table, per_team_dir / "matchs_cles_top24.png",
+            n_sims=n_sims, importance=importance, metric="top24", lang=lang,
+        )
+        print(f"[{lang.upper()} {index:02d}/{len(ldc_data.TEAMS)}] Graphiques créés : {team_dir_name}/")
+
+    for position in range(1, sim_engine.N_TEAMS + 1):
+        viz.position_points_card(
+            position, sim, ranking_output_dir / f"{position}.png",
+            n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang,
+        )
+    print(f"[{lang.upper()}] Graphiques par position créés : {ranking_output_dir} (1.png à {sim_engine.N_TEAMS}.png)")
+
+    overview_path = target_dir / "classement_global.png"
+    viz.overview(sim, current_table, overview_path, qualifications=qualifications, lang=lang)
+
+    thresholds_path = target_dir / "seuils_points_top_8_16_24.png"
+    viz.points_thresholds_card(sim, thresholds_path, n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang)
+    return team_output_dir, ranking_output_dir, overview_path, thresholds_path
+
+
 def run_pipeline(
     source: str = "clubelo",
     n_sims: int = DEFAULT_N_SIMS,
@@ -159,12 +221,18 @@ def run_pipeline(
     seed: int = DEFAULT_SEED,
     played: list[tuple[str, str, int, int]] | None = None,
     remaining: list[tuple[str, str]] | None = None,
+    languages: tuple[str, ...] = viz.SUPPORTED_LANGUAGES,
 ) -> int:
     """Exécute toute la chaîne : Elo -> vérification -> simulation -> graphiques & CSV."""
     active_played = list(ldc_data.PLAYED if played is None else played)
     active_remaining = list(ldc_data.REMAINING if remaining is None else remaining)
     if n_sims <= 0:
         print("Erreur : le nombre de simulations doit être strictement positif.", file=sys.stderr)
+        return 2
+
+    resolved_languages = tuple(dict.fromkeys(viz._normalize_lang(lang) for lang in languages))
+    if not resolved_languages:
+        print("Erreur : au moins une langue de graphique doit être spécifiée.", file=sys.stderr)
         return 2
 
     status = _prepare_elo_source(source, date=date, no_refresh=no_refresh, elo_file=elo_file)
@@ -175,10 +243,7 @@ def run_pipeline(
     elo_map, elo_date = ldc_data.load_elo()
 
     output_dir = OUTPUTS_DIR / source
-    team_output_dir = output_dir / "equipes"
-    ranking_output_dir = output_dir / "classements"
-    team_output_dir.mkdir(parents=True, exist_ok=True)
-    ranking_output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     print(
         f"Lancement de {n_sims:,} simulations ({source}) "
@@ -200,48 +265,22 @@ def run_pipeline(
     pts_by_rank = sim_engine.points_by_position(sim)
     current_table = sim_engine.current_table(played=active_played)
 
-    for index, team in enumerate(ldc_data.TEAMS, start=1):
-        team_dir_name = safe_filename(team)
-        per_team_dir = team_output_dir / team_dir_name
-        per_team_dir.mkdir(parents=True, exist_ok=True)
-        viz.team_card(
-            team, sim, current_table, per_team_dir / "classement.png",
-            n_sims=n_sims, rank_dist=rank_dist, qualifications=qualifications,
+    rendered_dirs: dict[str, tuple[Path, Path, Path, Path]] = {}
+    for lang in resolved_languages:
+        # Le français reste à la racine de outputs/<source>/ pour la rétrocompatibilité ;
+        # l'anglais est généré dans outputs/<source>/en/.
+        target_dir = output_dir if lang == "fr" else (output_dir / lang)
+        rendered_dirs[lang] = _render_charts_for_language(
+            lang=lang,
+            target_dir=target_dir,
+            sim=sim,
+            current_table=current_table,
+            rank_dist=rank_dist,
+            qualifications=qualifications,
+            importance=importance,
+            pts_by_rank=pts_by_rank,
+            n_sims=n_sims,
         )
-        viz.team_points_card(
-            team, sim, current_table, per_team_dir / "points.png",
-            n_sims=n_sims, qualifications=qualifications,
-        )
-        viz.team_points_thresholds_card(
-            team, sim, current_table, per_team_dir / "seuils_points.png",
-            n_sims=n_sims, qualifications=qualifications,
-        )
-        viz.team_important_matches_card(
-            team, sim, current_table, per_team_dir / "matchs_cles.png",
-            n_sims=n_sims, importance=importance, metric="rank",
-        )
-        viz.team_important_matches_card(
-            team, sim, current_table, per_team_dir / "matchs_cles_top8.png",
-            n_sims=n_sims, importance=importance, metric="top8",
-        )
-        viz.team_important_matches_card(
-            team, sim, current_table, per_team_dir / "matchs_cles_top24.png",
-            n_sims=n_sims, importance=importance, metric="top24",
-        )
-        print(f"[{index:02d}/{len(ldc_data.TEAMS)}] Graphiques créés : {team_dir_name}/")
-
-    for position in range(1, sim_engine.N_TEAMS + 1):
-        viz.position_points_card(
-            position, sim, ranking_output_dir / f"{position}.png",
-            n_sims=n_sims, pts_by_rank=pts_by_rank,
-        )
-    print(f"Graphiques par position créés : {ranking_output_dir} (1.png à {sim_engine.N_TEAMS}.png)")
-
-    overview_path = output_dir / "classement_global.png"
-    viz.overview(sim, current_table, overview_path, qualifications=qualifications)
-
-    thresholds_path = output_dir / "seuils_points_top_8_16_24.png"
-    viz.points_thresholds_card(sim, thresholds_path, n_sims=n_sims, pts_by_rank=pts_by_rank)
 
     csv_path = output_dir / "probabilites_equipes.csv"
     write_probabilities_csv(sim, rank_dist, qualifications, csv_path)
@@ -251,11 +290,13 @@ def run_pipeline(
 
     print("\nTerminé !")
     print(f"Source : {source}")
+    print(f"Langues des graphiques : {', '.join(resolved_languages)}")
     print(f"Équipes traitées : {len(ldc_data.TEAMS)}")
-    print(f"Dossiers par équipe : {team_output_dir}")
-    print(f"Points par position : {ranking_output_dir}")
-    print(f"Vue d'ensemble : {overview_path}")
-    print(f"Seuils de points Top 8/16/24 : {thresholds_path}")
+    for lang, (team_dir, rank_dir, ov_path, th_path) in rendered_dirs.items():
+        print(f"[{lang.upper()}] Dossiers par équipe : {team_dir}")
+        print(f"[{lang.upper()}] Points par position : {rank_dir}")
+        print(f"[{lang.upper()}] Vue d'ensemble : {ov_path}")
+        print(f"[{lang.upper()}] Seuils de points Top 8/16/24 : {th_path}")
     print(f"Probabilités détaillées (CSV) : {csv_path}")
     return 0
 
@@ -306,6 +347,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Réutilise data/clubelo_ranking.html ou data/elo.json sans téléchargement réseau.",
     )
+    parser.add_argument(
+        "--lang",
+        choices=("all", "fr", "en"),
+        default="all",
+        help="Langue des graphiques à générer : all (FR + EN, défaut), fr ou en.",
+    )
     args = parser.parse_args(argv)
 
     source = args.source
@@ -323,10 +370,12 @@ def main(argv: list[str] | None = None) -> int:
         print("L'option --elo-file s'utilise uniquement avec --source manual.", file=sys.stderr)
         return 2
 
+    languages = viz.SUPPORTED_LANGUAGES if args.lang == "all" else (args.lang,)
     return run_pipeline(
         source=source,
         n_sims=args.n_sims,
         date=args.date,
         no_refresh=args.no_refresh,
         elo_file=args.elo_file,
+        languages=languages,
     )
