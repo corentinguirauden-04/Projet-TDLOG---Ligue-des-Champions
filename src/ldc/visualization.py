@@ -746,15 +746,31 @@ def _overview_team_order(table: list[dict], qualifications: dict[str, dict[str, 
     )
 
 
+def _projected_ranks(sim: dict, qualifications: dict[str, dict[str, float]]) -> dict[str, int]:
+    """Calcule le rang final projeté (1..36) de chaque équipe selon son rang moyen attendu."""
+    mean_rank = {t: float(np.mean(sim["ranks"][:, s.IDX[t]])) for t in s.TEAMS}
+    ranked = sorted(
+        s.TEAMS,
+        key=lambda t: (
+            mean_rank[t],
+            -qualifications[t]["exp_pts"],
+            -qualifications[t]["top8"],
+            -qualifications[t]["top24"],
+        ),
+    )
+    return {team: rank for rank, team in enumerate(ranked, start=1)}
+
+
 def overview(sim, table, path, qualifications=None, lang: str = "fr"):
     """Vue d'ensemble : les 36 équipes triées par ordre de leur classement actuel."""
     lang = _normalize_lang(lang)
     q = qualifications if qualifications is not None else s.qualification_probs(sim)
     cur = {r["team"]: r for r in table}
     order = _overview_team_order(table, q)
+    proj_rank = _projected_ranks(sim, q)
 
-    fig = _new_fig((12, 13))
-    ax = fig.add_axes([0.20, 0.05, 0.66, 0.84], facecolor="none")
+    fig = _new_fig((13.6, 13))
+    ax = fig.add_axes([0.18, 0.05, 0.57, 0.84], facecolor="none")
     y = np.arange(len(order))[::-1]
     for yi, t in zip(y, order):
         a, b, c = q[t]["top8"], q[t]["playoff"], q[t]["out"]
@@ -769,8 +785,11 @@ def overview(sim, table, path, qualifications=None, lang: str = "fr"):
             ax.text(a + b + c / 2, yi, pct(c, lang), ha="center", va="center", fontsize=8, color=TXT, fontweight="bold")
         ax.text(-0.015, yi, t, ha="right", va="center", fontsize=11, color=TXT)
         rank_label = _ordinal_en(cur[t]["rank"]) if lang == "en" else f"{cur[t]['rank']}e"
-        ax.text(1.015, yi, f"{rank_label} · {cur[t]['pts']} pts", ha="left", va="center",
+        ax.text(1.018, yi, f"{rank_label} · {cur[t]['pts']} pts", ha="left", va="center",
                 fontsize=10, color=MUTED)
+        proj_label = _ordinal_en(proj_rank[t]) if lang == "en" else f"{proj_rank[t]}e"
+        ax.text(1.21, yi, f"{proj_label} · {q[t]['exp_pts']:.1f} pts", ha="left", va="center",
+                fontsize=10, color=TXT)
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.7, len(order) - 0.3)
     ax.axis("off")
@@ -784,6 +803,7 @@ def overview(sim, table, path, qualifications=None, lang: str = "fr"):
             ("Eliminated (25th-36th)", C_OUT),
         ]
         right_header = "Current standings"
+        proj_header = "Projected standings"
         footer = "Monte Carlo simulation: fixed Elo during simulation + Poisson distribution."
     else:
         title = "LIGUE DES CHAMPIONS — SIMULATION"
@@ -794,16 +814,18 @@ def overview(sim, table, path, qualifications=None, lang: str = "fr"):
             ("Éliminé (25e-36e)", C_OUT),
         ]
         right_header = "Classement actuel"
+        proj_header = "Classement estimé"
         footer = "Simulation Monte Carlo : Elo fixe durant la simulation + loi de Poisson."
 
-    fig.text(0.05, 0.955, title, fontsize=24, fontweight="bold", va="center")
-    fig.text(0.05, 0.925, subtitle, fontsize=13, color=MUTED, va="center")
+    fig.text(0.045, 0.955, title, fontsize=24, fontweight="bold", va="center")
+    fig.text(0.045, 0.925, subtitle, fontsize=13, color=MUTED, va="center")
     for k, (lab, col) in enumerate(legend_items):
-        x = 0.20 + k * 0.23
-        fig.patches.append(Rectangle((x, 0.893), 0.012, 0.011, transform=fig.transFigure, facecolor=col))
-        fig.text(x + 0.018, 0.8985, lab, fontsize=10, color=TXT, va="center")
-    fig.text(0.905, 0.905, right_header, fontsize=9, color=MUTED, ha="center")
-    fig.text(0.05, 0.02, footer, fontsize=9, color=MUTED)
+        x = 0.18 + k * 0.195
+        fig.patches.append(Rectangle((x, 0.893), 0.011, 0.011, transform=fig.transFigure, facecolor=col))
+        fig.text(x + 0.016, 0.8985, lab, fontsize=10, color=TXT, va="center")
+    fig.text(0.760, 0.905, right_header, fontsize=9, color=MUTED, ha="left")
+    fig.text(0.870, 0.905, proj_header, fontsize=9, color=TXT, ha="left")
+    fig.text(0.045, 0.02, footer, fontsize=9, color=MUTED)
     fig.savefig(path, dpi=110, facecolor=BG)
     plt.close(fig)
 

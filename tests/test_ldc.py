@@ -319,6 +319,16 @@ class TestVisualization(unittest.TestCase):
         expected = [row["team"] for row in sorted(table, key=lambda r: r["rank"])]
         self.assertEqual(order, expected)
 
+    def test_projected_ranks_is_bijection_1_to_36(self) -> None:
+        sim = simulation.simulate(n_sims=200, seed=42, elo=data.DEFAULT_ELO, elo_date="2026-11-22")
+        qualifications = simulation.qualification_probs(sim)
+        proj = visualization._projected_ranks(sim, qualifications)
+        self.assertEqual(set(proj.keys()), set(data.TEAMS))
+        self.assertEqual(sorted(proj.values()), list(range(1, len(data.TEAMS) + 1)))
+        by_rank = [team for team, _rank in sorted(proj.items(), key=lambda kv: kv[1])]
+        mean_ranks = [float(np.mean(sim["ranks"][:, simulation.IDX[t]])) for t in by_rank]
+        self.assertEqual(mean_ranks, sorted(mean_ranks))
+
     def test_render_all_chart_types_smoke(self) -> None:
         sim = simulation.simulate(n_sims=200, seed=42, elo=data.DEFAULT_ELO, elo_date="2026-11-22")
         table = simulation.current_table()

@@ -129,6 +129,42 @@ function selectClubAndOpen(teamName) {
   navigateTo("page-club");
 }
 
+function formatHomeHeroDescription() {
+  const total = state.totalMatchdays || 8;
+  const inProg = state.matchdayInProgress;
+  const completed = state.matchday ?? 0;
+  const effectiveMd = inProg ?? completed;
+
+  let detail;
+  if (inProg) {
+    detail = `journée ${inProg} sur ${total} en cours, ${state.playedInCurrentMd}/${state.matchesPerDay} matchs disputés`;
+  } else {
+    const unit = completed > 1 ? "journées disputées" : "journée disputée";
+    detail = `${completed} ${unit} sur ${total}`;
+  }
+
+  let stage;
+  if (effectiveMd <= 0) {
+    stage = "Avant le coup d'envoi de la phase de ligue";
+  } else if (effectiveMd <= 2) {
+    stage = "En début de phase de ligue";
+  } else if (effectiveMd === 3) {
+    stage = "Dans la première moitié de la phase de ligue";
+  } else if (effectiveMd === 4) {
+    stage = "À mi-parcours de la phase de ligue";
+  } else if (effectiveMd < total - 1) {
+    stage = "À l'approche de la fin de la phase de ligue";
+  } else if (effectiveMd === total - 1) {
+    stage = "Dans la dernière ligne droite de la phase de ligue";
+  } else if (inProg) {
+    stage = "Lors de l'ultime journée de la phase de ligue";
+  } else {
+    stage = "Au terme de la phase de ligue";
+  }
+
+  return `${stage} (${detail}), explorez les chances de qualification de chacun des 36 clubs européens, le nombre de points nécessaires à chaque palier et les affiches les plus décisives.`;
+}
+
 async function loadState(source = null) {
   const query = source ? `?source=${encodeURIComponent(source)}` : "";
   const res = await fetch(`/api/state${query}`);
@@ -164,6 +200,10 @@ async function loadState(source = null) {
     thRank.textContent = state.matchdayInProgress
       ? `Rang (J${state.matchdayInProgress} en cours)`
       : `Rang J${state.matchday}`;
+  }
+  const homeHeroDesc = document.getElementById("home-hero-desc");
+  if (homeHeroDesc) {
+    homeHeroDesc.textContent = formatHomeHeroDescription();
   }
   state.played = data.played || [];
   state.remaining = data.remaining || [];
@@ -394,13 +434,16 @@ function renderHomeTiers() {
 function renderFrenchFocus() {
   const box = document.getElementById("french-container");
   const frTeams = state.teams.filter(t => frenchClubs.has(t.team));
+  const rankLabel = state.matchdayInProgress
+    ? `Classement (J${state.matchdayInProgress} en cours)`
+    : `Classement J${state.matchday}`;
   box.innerHTML = frTeams
     .map(t => `
       <div class="fr-card" data-team="${t.team}">
         <div class="fr-card-top">
           <div>
             <div class="fr-club-name">${t.team}</div>
-            <div class="club-mini-meta">Classement J${state.matchday} : ${t.cur_rank}e (${t.cur_pts} pts, diff. ${t.cur_gd >= 0 ? "+" : ""}${t.cur_gd})</div>
+            <div class="club-mini-meta">${rankLabel} : ${t.cur_rank}e (${t.cur_pts} pts, diff. ${t.cur_gd >= 0 ? "+" : ""}${t.cur_gd})</div>
           </div>
           <span class="tier-badge">${t.exp_pts.toFixed(1)} pts attendus</span>
         </div>
