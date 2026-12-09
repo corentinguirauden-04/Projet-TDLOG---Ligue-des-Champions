@@ -747,13 +747,13 @@ def _overview_team_order(table: list[dict], qualifications: dict[str, dict[str, 
 
 
 def _projected_ranks(sim: dict, qualifications: dict[str, dict[str, float]]) -> dict[str, int]:
-    """Calcule le rang final projeté (1..36) de chaque équipe selon son rang moyen attendu."""
-    mean_rank = {t: float(np.mean(sim["ranks"][:, s.IDX[t]])) for t in s.TEAMS}
+    """Calcule le rang final projeté (1..36) de chaque équipe selon ses points finaux moyens décroissants."""
+    mean_gd = {t: float(np.mean(sim["gd"][:, s.IDX[t]])) for t in s.TEAMS}
     ranked = sorted(
         s.TEAMS,
         key=lambda t: (
-            mean_rank[t],
             -qualifications[t]["exp_pts"],
+            -mean_gd[t],
             -qualifications[t]["top8"],
             -qualifications[t]["top24"],
         ),
