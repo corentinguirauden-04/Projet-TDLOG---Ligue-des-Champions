@@ -203,8 +203,8 @@ async function loadState(source = null) {
 }
 
 function chartUrl(relativePath) {
-  const langPrefix = state.chartLang === "en" ? "/en" : "";
-  return `/outputs/${state.outputFolder}${langPrefix}/${relativePath}?t=${state.cacheBust}`;
+  const langFolder = state.chartLang === "en" ? "eng" : "fr";
+  return `/outputs/${state.outputFolder}/${langFolder}/${relativePath}?t=${state.cacheBust}`;
 }
 
 function activeSourceMeta() {
@@ -221,9 +221,15 @@ function renderChartLangButtons() {
 
 function checkChartLangAvailability() {
   const src = activeSourceMeta();
-  if (state.chartLang === "en" && src && src.en_available === false) {
+  if (!src) return;
+  if (state.chartLang === "en" && src.en_available === false) {
     setStatus(
       "Les graphiques en anglais ne sont pas encore générés pour ce modèle. Cliquez sur « Recalculer les projections ».",
+      "err"
+    );
+  } else if (state.chartLang === "fr" && src.fr_available === false) {
+    setStatus(
+      "Les graphiques en français ne sont pas encore générés pour ce modèle. Cliquez sur « Recalculer les projections ».",
       "err"
     );
   }

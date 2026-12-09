@@ -25,6 +25,7 @@ from ldc import match_api
 from ldc import pipeline
 from ldc import simulation as ldc_sim
 from ldc.config import (
+    CHART_LANG_DIRS,
     CUSTOM_ELO_FILE,
     DEFAULT_N_SIMS,
     MAX_N_SIMS,
@@ -44,13 +45,14 @@ _STATIC_ASSETS = {"/styles.css": "styles.css", "/app.js": "app.js"}
 
 
 def _source_status() -> list[dict]:
-    """Indique pour chaque source si ses projections (FR et EN) sont déjà générées."""
+    """Indique pour chaque source si ses projections (FR et ENG) sont déjà générées."""
     return [
         {
             "id": src,
             "label": SOURCE_LABELS[src],
             "available": (OUTPUTS_DIR / src / "probabilites_equipes.csv").is_file(),
-            "en_available": (OUTPUTS_DIR / src / "en" / "classement_global.png").is_file(),
+            "fr_available": (OUTPUTS_DIR / src / CHART_LANG_DIRS["fr"] / "classement_global.png").is_file(),
+            "en_available": (OUTPUTS_DIR / src / CHART_LANG_DIRS["en"] / "classement_global.png").is_file(),
             "folder": src,
         }
         for src in SOURCES

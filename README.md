@@ -45,11 +45,12 @@ Projet-TDLOG---Ligue-des-Champions/
 │   └── clubelo_ranking.html             # Instantané HTML ClubElo mis à jour automatiquement
 ├── outputs/
 │   ├── clubelo/
-│   │   ├── equipes/<club>/{classement,points,seuils_points,matchs_cles,matchs_cles_top8,matchs_cles_top24}.png
-│   │   ├── classements/{1..36}.png
-│   │   ├── classement_global.png
-│   │   ├── seuils_points_top_8_16_24.png
-│   │   ├── en/                          # Version anglaise des mêmes graphiques PNG
+│   │   ├── fr/                          # Graphiques PNG en français
+│   │   │   ├── equipes/<club>/{classement,points,seuils_points,matchs_cles,matchs_cles_top8,matchs_cles_top24}.png
+│   │   │   ├── classements/{1..36}.png
+│   │   │   ├── classement_global.png
+│   │   │   └── seuils_points_top_8_16_24.png
+│   │   ├── eng/                         # Version anglaise des mêmes graphiques PNG
 │   │   ├── probabilites_equipes.csv
 │   │   └── matchs_restants.json
 │   ├── beyondelo/
@@ -89,14 +90,14 @@ python main.py --source clubelo --no-refresh      # réutiliser data/clubelo_ran
 ```
 
 Par défaut, **500 000 simulations Monte Carlo** sont exécutées (`seed=42`) et produisent dans `outputs/<source>/` :
-- `equipes/<club>/classement.png` : distribution des 36 places finales (36e à gauche → 1re à droite), encadrés alignés au-dessus de leurs zones (*Élimination* / *Barrages* / *Top 8*), rang moyen et points moyens (avec écarts-types) ;
-- `equipes/<club>/points.png` : distribution des points finaux, moyenne (vert-cyan), écart-type, plage probable 80 % (jaune) et points actuels/max ;
-- `equipes/<club>/seuils_points.png` : probabilités d'issue finale (Top 8 / barrages / éliminé) selon le total final de points atteignable par ce club (en tenant compte de sa différence de buts) ;
-- `equipes/<club>/matchs_cles.png`, `matchs_cles_top8.png`, `matchs_cles_top24.png` : Top 10 des matchs restants les plus décisifs selon 3 indicateurs au choix — écart de classement moyen (en places), écart de probabilité de **Top 8** (%) et écart de probabilité de **Top 24** (%) ;
-- `classements/1.png` à `36.png` : distribution du nombre de points du club terminant exactement à la place `x` (moyenne, écart-type, plage 80 %, score le plus fréquent) ;
-- `classement_global.png` : vue globale des 36 clubs triés par ordre de leur classement actuel en barres empilées Top 8 / barrages / éliminé ;
-- `seuils_points_top_8_16_24.png` : barres empilées à 100 % indiquant la probabilité d'issue finale selon le nombre de points (avec moyenne, écart-type et mode des seuils Top 8 / 16 / 24) ;
-- `en/` : version anglaise de l'ensemble des graphiques ci-dessus (générée par défaut avec `--lang all`, ou filtrable via `--lang fr` / `--lang en`) ;
+- `fr/` et `eng/` : graphiques PNG en français (`fr/`) et en anglais (`eng/`, générés par défaut avec `--lang all`, ou filtrables via `--lang fr` / `--lang eng`) contenant chacun :
+  - `equipes/<club>/classement.png` : distribution des 36 places finales (36e à gauche → 1re à droite), encadrés alignés au-dessus de leurs zones (*Élimination* / *Barrages* / *Top 8*), rang moyen et points moyens (avec écarts-types) ;
+  - `equipes/<club>/points.png` : distribution des points finaux, moyenne (vert-cyan), écart-type, plage probable 80 % (jaune) et points actuels/max ;
+  - `equipes/<club>/seuils_points.png` : probabilités d'issue finale (Top 8 / barrages / éliminé) selon le total final de points atteignable par ce club (en tenant compte de sa différence de buts) ;
+  - `equipes/<club>/matchs_cles.png`, `matchs_cles_top8.png`, `matchs_cles_top24.png` : Top 10 des matchs restants les plus décisifs selon 3 indicateurs au choix — écart de classement moyen (en places), écart de probabilité de **Top 8** (%) et écart de probabilité de **Top 24** (%) ;
+  - `classements/1.png` à `36.png` : distribution du nombre de points du club terminant exactement à la place `x` (moyenne, écart-type, plage 80 %, score le plus fréquent) ;
+  - `classement_global.png` : vue globale des 36 clubs triés par ordre de leur classement actuel en barres empilées Top 8 / barrages / éliminé ;
+  - `seuils_points_top_8_16_24.png` : barres empilées à 100 % indiquant la probabilité d'issue finale selon le nombre de points (avec moyenne, écart-type et mode des seuils Top 8 / 16 / 24) ;
 - `probabilites_equipes.csv` : tableau CSV complet des probabilités (y compris chacune des 36 places) ;
 - `matchs_restants.json` : probabilités (1 / N / 2) et importance au classement final (en places) de chaque affiche restante pour les deux clubs.
 

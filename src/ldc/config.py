@@ -28,6 +28,12 @@ SOURCE_LABELS = {
     "manual": "Personnalisé",
 }
 
+# Sous-dossiers d'export des graphiques PNG par langue dans `outputs/<source>/`.
+CHART_LANG_DIRS = {
+    "fr": "fr",
+    "en": "eng",
+}
+
 # Paramètres du modèle et des simulations Monte Carlo.
 DEFAULT_N_SIMS = 500_000
 MIN_N_SIMS = 100

@@ -55,8 +55,10 @@ plt.rcParams.update({
 
 
 def _normalize_lang(lang: str) -> str:
-    """Valide et normalise le code langue des graphiques (`'fr'` ou `'en'`)."""
+    """Valide et normalise le code langue des graphiques (`'fr'` ou `'en'`, alias `'eng'`)."""
     resolved = str(lang or "fr").strip().lower()
+    if resolved == "eng":
+        resolved = "en"
     if resolved not in SUPPORTED_LANGUAGES:
         raise ValueError(f"Langue de graphique inconnue : {lang!r} (attendu : {', '.join(SUPPORTED_LANGUAGES)}).")
     return resolved

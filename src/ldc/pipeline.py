@@ -17,7 +17,7 @@ from ldc import data as ldc_data
 from ldc import elo as ldc_elo
 from ldc import simulation as sim_engine
 from ldc import visualization as viz
-from ldc.config import DEFAULT_N_SIMS, DEFAULT_SEED, ELO_FILE, OUTPUTS_DIR, SOURCES
+from ldc.config import CHART_LANG_DIRS, DEFAULT_N_SIMS, DEFAULT_SEED, ELO_FILE, OUTPUTS_DIR, SOURCES
 
 
 def safe_filename(team: str) -> str:
@@ -267,9 +267,8 @@ def run_pipeline(
 
     rendered_dirs: dict[str, tuple[Path, Path, Path, Path]] = {}
     for lang in resolved_languages:
-        # Le français reste à la racine de outputs/<source>/ pour la rétrocompatibilité ;
-        # l'anglais est généré dans outputs/<source>/en/.
-        target_dir = output_dir if lang == "fr" else (output_dir / lang)
+        # Chaque langue exporte ses graphiques PNG dans son propre sous-dossier (`fr/` ou `eng/`).
+        target_dir = output_dir / CHART_LANG_DIRS[lang]
         rendered_dirs[lang] = _render_charts_for_language(
             lang=lang,
             target_dir=target_dir,
@@ -349,9 +348,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--lang",
-        choices=("all", "fr", "en"),
+        choices=("all", "fr", "en", "eng"),
         default="all",
-        help="Langue des graphiques à générer : all (FR + EN, défaut), fr ou en.",
+        help="Langue des graphiques à générer : all (FR + ENG, défaut), fr ou en/eng.",
     )
     args = parser.parse_args(argv)
 

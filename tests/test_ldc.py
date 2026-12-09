@@ -306,6 +306,8 @@ class TestVisualization(unittest.TestCase):
                 lang="en",
             )
             self.assertEqual(label_en, "After Matchday 5, as of 26 November 2026")
+        self.assertEqual(visualization._normalize_lang("eng"), "en")
+        self.assertEqual(config.CHART_LANG_DIRS, {"fr": "fr", "en": "eng"})
         with self.assertRaises(ValueError):
             visualization.pct(0.5, lang="de")
 
@@ -357,8 +359,15 @@ class TestWebController(unittest.TestCase):
     def test_path_traversal_blocked(self) -> None:
         self.assertIsNone(web_server.resolve_safe_output_path("../data/elo.json"))
         self.assertIsNone(web_server.resolve_safe_output_path("../../README.md"))
-        safe = web_server.resolve_safe_output_path("clubelo/classement_global.png")
-        self.assertIsNotNone(safe)
+        self.assertIsNotNone(web_server.resolve_safe_output_path("clubelo/fr/classement_global.png"))
+        self.assertIsNotNone(web_server.resolve_safe_output_path("clubelo/eng/classement_global.png"))
+
+    def test_source_status_detects_fr_and_eng_outputs(self) -> None:
+        statuses = {item["id"]: item for item in web_server._source_status()}
+        for src in config.SOURCES:
+            self.assertTrue(statuses[src]["available"], f"CSV manquant pour {src}")
+            self.assertTrue(statuses[src]["fr_available"], f"Graphes fr/ manquants pour {src}")
+            self.assertTrue(statuses[src]["en_available"], f"Graphes eng/ manquants pour {src}")
 
     def test_safe_filename(self) -> None:
         self.assertEqual(pipeline.safe_filename("Bodo/Glimt"), "bodo-glimt")
@@ -451,6 +460,14 @@ class TestWebController(unittest.TestCase):
 
         traversal_status, _ = self._dispatch_request("GET", "/outputs/../data/elo.json")
         self.assertEqual(traversal_status, 403)
+
+        for chart_route in (
+            "/outputs/clubelo/fr/classement_global.png",
+            "/outputs/clubelo/eng/classement_global.png",
+        ):
+            chart_status, chart_body = self._dispatch_request("GET", chart_route)
+            self.assertEqual(chart_status, 200)
+            self.assertTrue(chart_body.startswith(b"\x89PNG"))
 
     def test_write_remaining_matches_json(self) -> None:
         sim = simulation.simulate(n_sims=300, seed=42, elo=data.DEFAULT_ELO, elo_date="2026-11-22")
