@@ -18,7 +18,7 @@ function saveStoredChartLang(lang) {
 const state = {
   sources: [],
   activeSource: "clubelo",
-  outputFolder: "clubelo",
+  outputFolder: "champions_league/clubelo",
   chartLang: readStoredChartLang(),
   available: true,
   matchday: 4,

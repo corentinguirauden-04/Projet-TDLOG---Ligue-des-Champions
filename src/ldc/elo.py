@@ -326,8 +326,12 @@ def extract_records_from_html(html: str) -> tuple[list[tuple[str, float]], str]:
     return deduped, summary
 
 
-def match_project_teams(records: Iterable[tuple[str, float]]) -> tuple[dict[str, int], list[str], list[str]]:
-    """Associe les couples `(club, elo)` aux 36 clubs du projet via `CLUBELO_NAMES`."""
+def match_project_teams(
+    records: Iterable[tuple[str, float]],
+    club_names: dict[str, list[str]] | None = None,
+) -> tuple[dict[str, int], list[str], list[str]]:
+    """Associe les couples `(club, elo)` aux 36 clubs de la compétition via `club_names`."""
+    active_names = CLUBELO_NAMES if club_names is None else club_names
     by_name: dict[str, float] = {}
     for club_name, rating in records:
         key = _norm(club_name)
@@ -338,7 +342,7 @@ def match_project_teams(records: Iterable[tuple[str, float]]) -> tuple[dict[str,
     missing: list[str] = []
     matched_names: list[str] = []
 
-    for project_name, variants in CLUBELO_NAMES.items():
+    for project_name, variants in active_names.items():
         found = None
         found_name = None
         for variant in variants:
@@ -490,8 +494,15 @@ def fetch_and_save_elo(
     date: str | None = None,
     no_download: bool = False,
     html_files: list[Path] | None = None,
+    club_names: dict[str, list[str]] | None = None,
+    default_elo: dict[str, int] | None = None,
+    elo_file: Path | None = None,
 ) -> int:
-    """Récupère les notes Elo selon la source choisie et écrit `data/elo.json`."""
+    """Récupère les notes Elo selon la source choisie et écrit `elo_file` (ou `data/champions_league/elo.json`)."""
+    active_club_names = CLUBELO_NAMES if club_names is None else club_names
+    active_default_elo = DEFAULT_ELO if default_elo is None else default_elo
+    target_elo_file = ELO_FILE if elo_file is None else elo_file
+
     today_iso = dt.date.today().isoformat()
     requested_date = date or today_iso
 
@@ -544,32 +555,41 @@ def fetch_and_save_elo(
                     print("Une page HTML actuelle ne peut pas remplacer un classement historique.", file=sys.stderr)
                 return 1
 
-    elo, missing, matched = match_project_teams(records)
-    print(f"\nÉquipes reconnues : {len(elo)}/{len(CLUBELO_NAMES)}")
+    elo, missing, matched = match_project_teams(records, club_names=active_club_names)
+    print(f"\nÉquipes reconnues : {len(elo)}/{len(active_club_names)}")
     for line in matched:
         print("  OK  " + line)
 
     if not elo:
-        print("\nAucune équipe reconnue : elo.json n'a PAS été modifié.", file=sys.stderr)
+        print(f"\nAucune équipe reconnue : {target_elo_file.name} n'a PAS été modifié.", file=sys.stderr)
         return 1
 
     if missing:
         print("\nÉquipes introuvables (remplacement par DEFAULT_ELO) :")
         for team in missing:
-            default_val = int(DEFAULT_ELO[team])
+            default_val = int(active_default_elo[team])
             elo[team] = default_val
             print(f"  DEFAULT  {team} <- {default_val}")
 
-    write_elo_json(elo, data_date, source=source, path=ELO_FILE)
-    print(f"\nelo.json mis à jour : {len(elo)} équipes, date d'enregistrement {data_date}.")
+    write_elo_json(elo, data_date, source=source, path=target_elo_file)
+    print(f"\n{target_elo_file.name} mis à jour : {len(elo)} équipes, date d'enregistrement {data_date}.")
     print(f"Source : {origin_label}")
-    print(f"Fichier créé : {ELO_FILE}")
+    print(f"Fichier créé : {target_elo_file}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    from ldc.competitions import COMPETITION_ALIASES, DEFAULT_COMPETITION, get_competition
+
     parser = argparse.ArgumentParser(
         description="Récupère les notes Elo des 36 clubs de la phase de ligue."
+    )
+    parser.add_argument(
+        "-c",
+        "--competition",
+        default=DEFAULT_COMPETITION,
+        choices=tuple(COMPETITION_ALIASES.keys()),
+        help="Compétition cible (défaut : champions_league).",
     )
     parser.add_argument(
         "-s",
@@ -590,6 +610,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Date historique (AAAA-MM-JJ) ou fichier(s) HTML ClubElo.",
     )
     parsed = parser.parse_args(argv)
+    comp = get_competition(parsed.competition)
     targets: list[str] = parsed.targets
 
     html_args = [Path(arg).expanduser() for arg in targets if arg.lower().endswith((".html", ".htm"))]
@@ -606,7 +627,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Fichier HTML introuvable : {path}", file=sys.stderr)
                 return 1
             resolved_files.append(candidate.resolve())
-        return fetch_and_save_elo(source=parsed.source, html_files=resolved_files)
+        return fetch_and_save_elo(
+            source=parsed.source,
+            html_files=resolved_files,
+            club_names=comp.clubelo_names,
+            default_elo=comp.default_elo,
+            elo_file=comp.elo_file,
+        )
 
     if len(targets) > 1:
         parser.print_usage(sys.stderr)
@@ -624,6 +651,9 @@ def main(argv: list[str] | None = None) -> int:
         source=parsed.source,
         date=requested_date,
         no_download=parsed.no_download,
+        club_names=comp.clubelo_names,
+        default_elo=comp.default_elo,
+        elo_file=comp.elo_file,
     )
 
 

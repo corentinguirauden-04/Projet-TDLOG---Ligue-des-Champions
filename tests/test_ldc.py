@@ -369,10 +369,10 @@ class TestWebController(unittest.TestCase):
     """Vérifie la sécurité et les routes HTTP du serveur web."""
 
     def test_path_traversal_blocked(self) -> None:
-        self.assertIsNone(web_server.resolve_safe_output_path("../data/elo.json"))
+        self.assertIsNone(web_server.resolve_safe_output_path("../data/champions_league/elo.json"))
         self.assertIsNone(web_server.resolve_safe_output_path("../../README.md"))
-        self.assertIsNotNone(web_server.resolve_safe_output_path("clubelo/fr/classement_global.png"))
-        self.assertIsNotNone(web_server.resolve_safe_output_path("clubelo/eng/classement_global.png"))
+        self.assertIsNotNone(web_server.resolve_safe_output_path("champions_league/clubelo/fr/classement_global.png"))
+        self.assertIsNotNone(web_server.resolve_safe_output_path("champions_league/clubelo/eng/classement_global.png"))
 
     def test_source_status_detects_fr_and_eng_outputs(self) -> None:
         statuses = {item["id"]: item for item in web_server._source_status()}
@@ -438,7 +438,7 @@ class TestWebController(unittest.TestCase):
             patch.object(match_api, "get_match_state", return_value=match_api.static_match_state()),
             patch.object(
                 web_server, "_source_status",
-                return_value=[{"id": "clubelo", "label": "ClubElo", "available": True, "folder": "clubelo"}],
+                return_value=[{"id": "clubelo", "label": "ClubElo", "available": True, "folder": "champions_league/clubelo"}],
             ),
             patch.object(
                 web_server, "_read_source_results",
@@ -451,6 +451,7 @@ class TestWebController(unittest.TestCase):
         self.assertEqual(status, 200)
         state = json.loads(raw.decode("utf-8"))
         self.assertEqual(state["active_source"], "clubelo")
+        self.assertEqual(state["output_folder"], "champions_league/clubelo")
         self.assertEqual(state["matchday"], 5)
         self.assertEqual(state["calendar_matchday"], 5)
         self.assertEqual(state["next_matchday"], 6)
@@ -470,12 +471,13 @@ class TestWebController(unittest.TestCase):
         bad_status, _ = self._dispatch_request("POST", "/api/simulate", {"source": "clubelo", "n_sims": 5})
         self.assertEqual(bad_status, 400)
 
-        traversal_status, _ = self._dispatch_request("GET", "/outputs/../data/elo.json")
+        traversal_status, _ = self._dispatch_request("GET", "/outputs/../data/champions_league/elo.json")
         self.assertEqual(traversal_status, 403)
 
         for chart_route in (
-            "/outputs/clubelo/fr/classement_global.png",
-            "/outputs/clubelo/eng/classement_global.png",
+            "/outputs/champions_league/clubelo/fr/classement_global.png",
+            "/outputs/champions_league/clubelo/eng/classement_global.png",
+            "/outputs/europa_league/clubelo/fr/classement_global.png",
         ):
             chart_status, chart_body = self._dispatch_request("GET", chart_route)
             self.assertEqual(chart_status, 200)

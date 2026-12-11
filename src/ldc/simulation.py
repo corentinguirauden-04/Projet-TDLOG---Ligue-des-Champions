@@ -9,9 +9,12 @@ Ce module est une couche métier pure (aucune écriture disque ni rendu graphiqu
 """
 from __future__ import annotations
 
+from datetime import date
+from typing import Iterable
+
 import numpy as np
 
-from ldc.config import DEFAULT_N_SIMS, DEFAULT_SEED, HOME_BONUS, K_ELO
+from ldc.config import DEFAULT_COMPETITION, DEFAULT_N_SIMS, DEFAULT_SEED, HOME_BONUS, K_ELO
 from ldc.data import PLAYED, REMAINING, TEAMS, load_elo
 
 # Indexation canonique des équipes pour les tableaux NumPy (colonnes 0..35).
@@ -75,10 +78,10 @@ def lambdas_home(home: str, away: str, elo: dict[str, int] | None = None):
 # 2. CONSTRUCTION DES STATISTIQUES ET CLASSEMENT
 # ----------------------------------------------------------------------------------------------
 
-def _table_from_matches(matches, n_sims: int | None = None):
+def _table_from_matches(matches, n_sims: int | None = None, n_teams: int = N_TEAMS):
     """Cumule points, buts et victoires de toutes les équipes sur l'ensemble des scénarios."""
     count = n_sims if n_sims is not None else (matches[0][2].shape[0] if matches else 1)
-    zeros = lambda: np.zeros((count, N_TEAMS), dtype=np.int32)
+    zeros = lambda: np.zeros((count, n_teams), dtype=np.int32)
     pts, gf, ga, agf, wins, awins = zeros(), zeros(), zeros(), zeros(), zeros(), zeros()
 
     for h, a, hg, ag in matches:
@@ -97,12 +100,12 @@ def _table_from_matches(matches, n_sims: int | None = None):
 
 
 def _rank(stats, rng):
-    """Classe les 36 équipes dans chaque simulation (1 = premier, 36 = dernier).
+    """Classe les équipes dans chaque simulation (1 = premier, N = dernier).
 
     Critères par ordre de priorité : points, différence de buts, buts marqués,
     buts à l'extérieur, victoires, victoires à l'extérieur, puis départage aléatoire.
     """
-    n_sims = stats["pts"].shape[0]
+    n_sims, n_teams = stats["pts"].shape
     gd = stats["gf"] - stats["ga"]
 
     key = stats["pts"].astype(np.int64)
@@ -111,21 +114,23 @@ def _rank(stats, rng):
     key = key * 256 + stats["agf"]
     key = key * 16 + stats["wins"]
     key = key * 16 + stats["awins"]
-    key = key * 1024 + rng.integers(0, 1024, size=(n_sims, N_TEAMS))
+    key = key * 1024 + rng.integers(0, 1024, size=(n_sims, n_teams))
 
     order = np.argsort(-key, axis=1)
     ranks = np.empty_like(order)
     rows = np.arange(n_sims)[:, None]
-    ranks[rows, order] = np.arange(1, N_TEAMS + 1)[None, :]
+    ranks[rows, order] = np.arange(1, n_teams + 1)[None, :]
     return ranks
 
 
-def current_table(played=PLAYED) -> list[dict]:
+def current_table(played=PLAYED, teams: Iterable[str] | None = None) -> list[dict]:
     """Construit le classement réel actuel à partir des seuls matchs déjà joués."""
-    matches = [(IDX[h], IDX[a], np.array([hg]), np.array([ag])) for h, a, hg, ag in played]
-    stats = _table_from_matches(matches, n_sims=1)
+    active_teams = list(TEAMS if teams is None else teams)
+    idx = {team: i for i, team in enumerate(active_teams)}
+    matches = [(idx[h], idx[a], np.array([hg]), np.array([ag])) for h, a, hg, ag in played]
+    stats = _table_from_matches(matches, n_sims=1, n_teams=len(active_teams))
     ranks = _rank(stats, np.random.default_rng(0))[0]
-    played_counts = {team: 0 for team in TEAMS}
+    played_counts = {team: 0 for team in active_teams}
     for h, a, _, _ in played:
         played_counts[h] += 1
         played_counts[a] += 1
@@ -133,14 +138,14 @@ def current_table(played=PLAYED) -> list[dict]:
     rows = [
         dict(
             team=team,
-            rank=int(ranks[IDX[team]]),
+            rank=int(ranks[idx[team]]),
             played=played_counts[team],
-            pts=int(stats["pts"][0, IDX[team]]),
-            gf=int(stats["gf"][0, IDX[team]]),
-            ga=int(stats["ga"][0, IDX[team]]),
-            gd=int(stats["gf"][0, IDX[team]] - stats["ga"][0, IDX[team]]),
+            pts=int(stats["pts"][0, idx[team]]),
+            gf=int(stats["gf"][0, idx[team]]),
+            ga=int(stats["ga"][0, idx[team]]),
+            gd=int(stats["gf"][0, idx[team]] - stats["ga"][0, idx[team]]),
         )
-        for team in TEAMS
+        for team in active_teams
     ]
     return sorted(rows, key=lambda r: r["rank"])
 
@@ -158,6 +163,9 @@ def simulate(
     remaining=REMAINING,
     update_elo: bool = False,
     k: float = K_ELO,
+    teams: Iterable[str] | None = None,
+    competition: str = DEFAULT_COMPETITION,
+    matchday_dates: dict[int, tuple[date, date]] | None = None,
 ) -> dict:
     """Simule `n_sims` fins possibles de la phase de ligue (résultats fixes + matchs restants).
 
@@ -165,6 +173,10 @@ def simulate(
     chaque simulation : l'ordre des matchs restants n'introduit ainsi aucun biais
     séquentiel entre rencontres d'une même journée.
     """
+    active_teams = list(TEAMS if teams is None else teams)
+    idx = {team: i for i, team in enumerate(active_teams)}
+    n_teams = len(active_teams)
+
     if elo is None:
         elo, loaded_date = load_elo()
         elo_date = elo_date or loaded_date
@@ -173,14 +185,14 @@ def simulate(
 
     # Cumule d'abord les matchs déjà joués sur un vecteur 1D (36 équipes) puis diffuse sur n_sims :
     # évite d'allouer des dizaines de matrices (n_sims,) constantes à 500 000+ simulations.
-    base_pts = np.zeros(N_TEAMS, dtype=np.int32)
-    base_gf = np.zeros(N_TEAMS, dtype=np.int32)
-    base_ga = np.zeros(N_TEAMS, dtype=np.int32)
-    base_agf = np.zeros(N_TEAMS, dtype=np.int32)
-    base_wins = np.zeros(N_TEAMS, dtype=np.int32)
-    base_awins = np.zeros(N_TEAMS, dtype=np.int32)
+    base_pts = np.zeros(n_teams, dtype=np.int32)
+    base_gf = np.zeros(n_teams, dtype=np.int32)
+    base_ga = np.zeros(n_teams, dtype=np.int32)
+    base_agf = np.zeros(n_teams, dtype=np.int32)
+    base_wins = np.zeros(n_teams, dtype=np.int32)
+    base_awins = np.zeros(n_teams, dtype=np.int32)
     for h, a, hg_i, ag_i in played:
-        ih, ia = IDX[h], IDX[a]
+        ih, ia = idx[h], idx[a]
         base_pts[ih] += 3 if hg_i > ag_i else (1 if hg_i == ag_i else 0)
         base_pts[ia] += 3 if ag_i > hg_i else (1 if hg_i == ag_i else 0)
         base_gf[ih] += hg_i
@@ -194,20 +206,20 @@ def simulate(
             base_wins[ia] += 1
             base_awins[ia] += 1
 
-    pts = np.broadcast_to(base_pts, (n_sims, N_TEAMS)).copy()
-    gf = np.broadcast_to(base_gf, (n_sims, N_TEAMS)).copy()
-    ga = np.broadcast_to(base_ga, (n_sims, N_TEAMS)).copy()
-    agf = np.broadcast_to(base_agf, (n_sims, N_TEAMS)).copy()
-    wins = np.broadcast_to(base_wins, (n_sims, N_TEAMS)).copy()
-    awins = np.broadcast_to(base_awins, (n_sims, N_TEAMS)).copy()
+    pts = np.broadcast_to(base_pts, (n_sims, n_teams)).copy()
+    gf = np.broadcast_to(base_gf, (n_sims, n_teams)).copy()
+    ga = np.broadcast_to(base_ga, (n_sims, n_teams)).copy()
+    agf = np.broadcast_to(base_agf, (n_sims, n_teams)).copy()
+    wins = np.broadcast_to(base_wins, (n_sims, n_teams)).copy()
+    awins = np.broadcast_to(base_awins, (n_sims, n_teams)).copy()
 
-    base_elo = np.array([elo[t] for t in TEAMS], dtype=float)
+    base_elo = np.array([elo[t] for t in active_teams], dtype=float)
     elo_now = np.tile(base_elo, (n_sims, 1)) if update_elo else None
     remaining_list = list(remaining)
     match_outcomes = np.empty((n_sims, len(remaining_list)), dtype=np.int8)
 
     for m_idx, (h, a) in enumerate(remaining_list):
-        ih, ia = IDX[h], IDX[a]
+        ih, ia = idx[h], idx[a]
         if update_elo and elo_now is not None:
             W = win_exp(elo_now[:, ih] + HOME_BONUS, elo_now[:, ia])
             hg = rng.poisson(lam_home(W)).astype(np.int32)
@@ -248,7 +260,9 @@ def simulate(
         gd=stats["gf"] - stats["ga"],
         elo=final_elo,
         elo_date=elo_date,
-        teams=TEAMS,
+        teams=active_teams,
+        competition=competition,
+        matchday_dates=matchday_dates,
         n_played=len(played),
         remaining=remaining_list,
         match_outcomes=match_outcomes,
@@ -260,12 +274,13 @@ def simulate(
 # ----------------------------------------------------------------------------------------------
 
 def rank_distribution(sim: dict) -> np.ndarray:
-    """Matrice `(36, 36)` : probabilité que l'équipe `t` finisse à la place `p + 1`."""
+    """Matrice `(N, N)` : probabilité que l'équipe `t` finisse à la place `p + 1`."""
     ranks = sim["ranks"]
     n_sims = ranks.shape[0]
-    out = np.zeros((N_TEAMS, N_TEAMS))
-    for t in range(N_TEAMS):
-        out[t] = np.bincount(ranks[:, t] - 1, minlength=N_TEAMS) / n_sims
+    n_teams = len(sim["teams"])
+    out = np.zeros((n_teams, n_teams))
+    for t in range(n_teams):
+        out[t] = np.bincount(ranks[:, t] - 1, minlength=n_teams) / n_sims
     return out
 
 
@@ -287,9 +302,10 @@ def qualification_probs(sim: dict, rank_dist: np.ndarray | None = None) -> dict[
 
 def prob_objectives(sim: dict, objectives: dict[str, int]) -> float:
     """Probabilité jointe que chaque équipe atteigne au moins son rang maximal cible."""
+    idx = {team: i for i, team in enumerate(sim["teams"])}
     ok = np.ones(sim["ranks"].shape[0], dtype=bool)
     for team, max_rank in objectives.items():
-        ok &= sim["ranks"][:, IDX[team]] <= max_rank
+        ok &= sim["ranks"][:, idx[team]] <= max_rank
     return float(ok.mean())
 
 
@@ -337,7 +353,7 @@ def qualification_by_points(sim: dict) -> dict[str, np.ndarray]:
 
 def team_qualification_by_points(sim: dict, team: str) -> dict[str, np.ndarray]:
     """Probabilité d'issue finale d'une équipe donnée conditionnelle à son total final de points (0..24)."""
-    t_idx = IDX[team]
+    t_idx = sim["teams"].index(team)
     return _qualification_by_points_arrays(sim["pts"][:, t_idx], sim["ranks"][:, t_idx])
 
 

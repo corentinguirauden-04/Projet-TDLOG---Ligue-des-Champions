@@ -8,11 +8,12 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from typing import Iterable
 
 from ldc.config import ELO_FILE, MAX_ELO, MIN_ELO
 
 # Notes Elo manuelles de secours (36 clubs de la phase de ligue).
-# Remplacées dynamiquement par data/elo.json via `load_elo()`.
+# Remplacées dynamiquement par data/champions_league/elo.json via `load_elo()`.
 DEFAULT_ELO: dict[str, int] = {
     "AEK": 1695, "Arsenal": 2047, "Aston Villa": 1899, "Atletico": 1910, "Dortmund": 1899,
     "Barcelona": 2032, "Bayern": 2046, "Bodo/Glimt": 1779, "Club Brugge": 1839, "Como": 1838,
@@ -213,20 +214,25 @@ def today_date() -> date:
     return date.today()
 
 
-def matches_per_matchday() -> int:
+def matches_per_matchday(n_teams: int | None = None) -> int:
     """Nombre de matchs par journée complète (18 pour 36 clubs)."""
-    return max(1, len(TEAMS) // 2)
+    count = len(TEAMS) if n_teams is None else int(n_teams)
+    return max(1, count // 2)
 
 
-def matchday_for_date(today: date | None = None) -> int:
+def matchday_for_date(
+    today: date | None = None,
+    matchday_dates: dict[int, tuple[date, date]] | None = None,
+) -> int:
     """Dernière journée ayant commencé à la date donnée (0 avant la J1).
 
     Pendant les dates d'une journée, renvoie cette journée. Entre deux journées,
     renvoie la dernière journée du calendrier déjà passée.
     """
     current_date = today or today_date()
+    dates = MATCHDAY_DATES if matchday_dates is None else matchday_dates
     latest_started = 0
-    for matchday, (start, _end) in MATCHDAY_DATES.items():
+    for matchday, (start, _end) in dates.items():
         if current_date >= start:
             latest_started = matchday
         else:
@@ -234,37 +240,47 @@ def matchday_for_date(today: date | None = None) -> int:
     return latest_started
 
 
-def current_matchday(played: list[tuple[str, str, int, int]] | None = None) -> int:
+def current_matchday(
+    played: list[tuple[str, str, int, int]] | None = None,
+    n_teams: int | None = None,
+) -> int:
     """Nombre de journées complètes d'après les résultats effectivement joués."""
     p = PLAYED if played is None else played
-    return len(p) // matches_per_matchday()
+    return len(p) // matches_per_matchday(n_teams)
 
 
 def total_matchdays(
     played: list[tuple[str, str, int, int]] | None = None,
     remaining: list[tuple[str, str]] | None = None,
+    n_teams: int | None = None,
 ) -> int:
     """Nombre total de journées de la phase de ligue."""
     p = PLAYED if played is None else played
     r = REMAINING if remaining is None else remaining
-    return (len(p) + len(r)) // matches_per_matchday()
+    return (len(p) + len(r)) // matches_per_matchday(n_teams)
 
 
-def matchday_for_played(idx: int) -> int:
+def matchday_for_played(idx: int, n_teams: int | None = None) -> int:
     """Numéro de journée (1..8) d'un match joué d'indice `idx` dans `PLAYED`."""
-    return idx // matches_per_matchday() + 1
+    return idx // matches_per_matchday(n_teams) + 1
 
 
-def matchday_for_remaining(idx: int, n_played: int | None = None) -> int:
+def matchday_for_remaining(
+    idx: int,
+    n_played: int | None = None,
+    n_teams: int | None = None,
+) -> int:
     """Numéro de journée (1..8) d'un match restant d'indice `idx`, même en cours de journée."""
     base = len(PLAYED) if n_played is None else n_played
-    return (base + idx) // matches_per_matchday() + 1
+    return (base + idx) // matches_per_matchday(n_teams) + 1
 
 
 def matchday_progress(
     n_played: int | None = None,
     n_remaining: int | None = None,
     today: date | None = None,
+    matchday_dates: dict[int, tuple[date, date]] | None = None,
+    n_teams: int | None = None,
 ) -> dict:
     """Avancement calendaire des journées, avec le nombre de résultats déjà reçus.
 
@@ -272,13 +288,14 @@ def matchday_progress(
     Le nombre de matchs joués sert uniquement à quantifier l'avancement pendant
     une journée, et ne décide plus du numéro de journée.
     """
-    mpd = matches_per_matchday()
+    mpd = matches_per_matchday(n_teams)
+    dates = MATCHDAY_DATES if matchday_dates is None else matchday_dates
     played_count = len(PLAYED) if n_played is None else int(n_played)
     rem_count = len(REMAINING) if n_remaining is None else int(n_remaining)
     current_date = today or today_date()
-    calendar_matchday = matchday_for_date(current_date)
+    calendar_matchday = matchday_for_date(current_date, matchday_dates=dates)
     in_progress = None
-    for matchday, (start, end) in MATCHDAY_DATES.items():
+    for matchday, (start, end) in dates.items():
         if start <= current_date <= end:
             in_progress = matchday
             break
@@ -305,7 +322,7 @@ def matchday_progress(
                 label = f"après la journée {completed}"
 
     total = (played_count + rem_count) // mpd
-    next_matchday = in_progress if in_progress is not None else (completed + 1 if completed < len(MATCHDAY_DATES) else None)
+    next_matchday = in_progress if in_progress is not None else (completed + 1 if completed < len(dates) else None)
     return {
         "completed": completed,
         "in_progress": in_progress,
@@ -319,11 +336,14 @@ def matchday_progress(
     }
 
 
-def validate_elo_map(raw_elo: object) -> tuple[dict[str, int] | None, str | None]:
+def validate_elo_map(
+    raw_elo: object,
+    expected_teams: Iterable[str] | None = None,
+) -> tuple[dict[str, int] | None, str | None]:
     """Valide un dictionnaire {équipe: note_elo} (36 équipes exactes, entiers dans [MIN_ELO, MAX_ELO])."""
     if not isinstance(raw_elo, dict):
         return None, "Le format des notes Elo est invalide."
-    expected = set(DEFAULT_ELO)
+    expected = set(DEFAULT_ELO if expected_teams is None else expected_teams)
     if set(raw_elo.keys()) != expected:
         return None, f"Les {len(expected)} équipes de la compétition doivent être renseignées."
 
@@ -341,15 +361,19 @@ def validate_elo_map(raw_elo: object) -> tuple[dict[str, int] | None, str | None
     return cleaned, None
 
 
-def load_elo(path: Path = ELO_FILE) -> tuple[dict[str, int], str | None]:
-    """Charge les notes Elo et la date depuis `data/elo.json`, ou renvoie `DEFAULT_ELO` en secours."""
+def load_elo(
+    path: Path = ELO_FILE,
+    default_elo: dict[str, int] | None = None,
+) -> tuple[dict[str, int], str | None]:
+    """Charge les notes Elo et la date depuis `path`, ou renvoie `default_elo` / `DEFAULT_ELO` en secours."""
+    fallback = DEFAULT_ELO if default_elo is None else default_elo
     if path.is_file():
         payload = json.loads(path.read_text(encoding="utf-8"))
-        elo_map, err = validate_elo_map(payload.get("elo"))
+        elo_map, err = validate_elo_map(payload.get("elo"), expected_teams=fallback)
         if err or elo_map is None:
             raise ValueError(f"{path.name} invalide : {err}")
         return elo_map, payload.get("date")
-    return dict(DEFAULT_ELO), None
+    return dict(fallback), None
 
 
 def write_elo_json(
@@ -369,35 +393,48 @@ def write_elo_json(
 def check(
     played: list[tuple[str, str, int, int]] | None = None,
     remaining: list[tuple[str, str]] | None = None,
+    teams: Iterable[str] | None = None,
+    canonical_fixtures: list[tuple[str, str]] | None = None,
 ) -> bool:
     """Vérifie la cohérence du calendrier : 144 matchs, 8 par équipe (4 dom / 4 ext), pas de doublon.
 
-    Supporte aussi bien une journée terminée qu'une journée partiellement jouée.
+    Supporte aussi bien une journée terminée qu'une journée partiellement jouée, et toute
+    compétition à 36 clubs dès lors que `teams` (et optionnellement `canonical_fixtures`)
+    sont fournis.
     """
     p = PLAYED if played is None else played
     r = REMAINING if remaining is None else remaining
+    active_teams = list(TEAMS if teams is None else teams)
+    team_set = set(active_teams)
     all_matches = [(h, a) for h, a, _, _ in p] + list(r)
-    mpd = matches_per_matchday()
-    assert len(TEAMS) == 36
+    mpd = matches_per_matchday(len(active_teams))
+    assert len(active_teams) == 36
     assert len(all_matches) == 144, (len(p), len(r))
-    for team in TEAMS:
+    for team in active_teams:
         home = sum(h == team for h, _ in all_matches)
         away = sum(a == team for _, a in all_matches)
         assert home == 4 and away == 4, (team, home, away)
     pairs = {frozenset(m) for m in all_matches}
     assert len(pairs) == 144, len(pairs)
     for h, a in all_matches:
-        assert h in DEFAULT_ELO and a in DEFAULT_ELO, (h, a)
+        assert h in team_set and a in team_set, (h, a)
     # Vérifie les journées sur le calendrier canonique, et non sur la concaténation
     # PLAYED + REMAINING : pendant une journée, les matchs terminés peuvent être
     # n'importe quel sous-ensemble des 18 affiches (pas nécessairement un préfixe).
-    canonical_fixtures = [(h, a) for h, a, _, _ in PLAYED] + list(REMAINING)
-    canonical_pairs = {frozenset(pair) for pair in canonical_fixtures}
+    if canonical_fixtures is None:
+        base_fixtures = (
+            [(h, a) for h, a, _, _ in PLAYED] + list(REMAINING)
+            if teams is None
+            else all_matches
+        )
+    else:
+        base_fixtures = list(canonical_fixtures)
+    canonical_pairs = {frozenset(pair) for pair in base_fixtures}
     assert {frozenset(pair) for pair in all_matches} == canonical_pairs
-    for start in range(0, len(canonical_fixtures), mpd):
-        block = canonical_fixtures[start:start + mpd]
+    for start in range(0, len(base_fixtures), mpd):
+        block = base_fixtures[start:start + mpd]
         teams_in_block = {t for pair in block for t in pair}
-        assert len(teams_in_block) == len(TEAMS), (start // mpd + 1, len(teams_in_block))
+        assert len(teams_in_block) == len(active_teams), (start // mpd + 1, len(teams_in_block))
     return True
 
 

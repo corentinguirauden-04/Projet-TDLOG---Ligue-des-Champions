@@ -25,8 +25,10 @@ from ldc import match_api
 from ldc import pipeline
 from ldc import simulation as ldc_sim
 from ldc.config import (
+    CHAMPIONS_LEAGUE_OUTPUTS_DIR,
     CHART_LANG_DIRS,
     CUSTOM_ELO_FILE,
+    DEFAULT_COMPETITION,
     DEFAULT_N_SIMS,
     MAX_N_SIMS,
     MIN_N_SIMS,
@@ -37,7 +39,7 @@ from ldc.config import (
     WEB_DIR,
 )
 
-# Sérialise les recalculs pour éviter les accès concurrents sur data/elo.json et outputs/.
+# Sérialise les recalculs pour éviter les accès concurrents sur data/champions_league/elo.json et outputs/.
 _SIM_LOCK = threading.Lock()
 _AUTO_SIMULATED_SIGNATURES: dict[str, str] = {}
 _AUTO_SIMULATION_ERRORS: dict[str, str] = {}
@@ -50,10 +52,10 @@ def _source_status() -> list[dict]:
         {
             "id": src,
             "label": SOURCE_LABELS[src],
-            "available": (OUTPUTS_DIR / src / "probabilites_equipes.csv").is_file(),
-            "fr_available": (OUTPUTS_DIR / src / CHART_LANG_DIRS["fr"] / "classement_global.png").is_file(),
-            "en_available": (OUTPUTS_DIR / src / CHART_LANG_DIRS["en"] / "classement_global.png").is_file(),
-            "folder": src,
+            "available": (CHAMPIONS_LEAGUE_OUTPUTS_DIR / src / "probabilites_equipes.csv").is_file(),
+            "fr_available": (CHAMPIONS_LEAGUE_OUTPUTS_DIR / src / CHART_LANG_DIRS["fr"] / "classement_global.png").is_file(),
+            "en_available": (CHAMPIONS_LEAGUE_OUTPUTS_DIR / src / CHART_LANG_DIRS["en"] / "classement_global.png").is_file(),
+            "folder": f"{DEFAULT_COMPETITION}/{src}",
         }
         for src in SOURCES
     ]
@@ -93,7 +95,7 @@ def _schedule_payload(
         for idx, (h, a, hg, ag) in enumerate(p)
     ]
 
-    matches_json = OUTPUTS_DIR / source / "matchs_restants.json"
+    matches_json = CHAMPIONS_LEAGUE_OUTPUTS_DIR / source / "matchs_restants.json"
     remaining: list[dict] | None = None
     if matches_json.is_file():
         try:
@@ -135,7 +137,7 @@ def _read_source_results(
     played_src: list[tuple[str, str, int, int]] | None = None,
 ) -> list[dict]:
     """Lit les probabilités CSV d'une source et les enrichit avec le classement réel."""
-    csv_path = OUTPUTS_DIR / source / "probabilites_equipes.csv"
+    csv_path = CHAMPIONS_LEAGUE_OUTPUTS_DIR / source / "probabilites_equipes.csv"
     if not csv_path.is_file():
         return []
 
@@ -292,14 +294,14 @@ class LdcRequestHandler(BaseHTTPRequestHandler):
                 n_played=len(played_src),
                 n_remaining=len(remaining_src),
             )
-            csv_path = OUTPUTS_DIR / active / "probabilites_equipes.csv"
+            csv_path = CHAMPIONS_LEAGUE_OUTPUTS_DIR / active / "probabilites_equipes.csv"
             projection_version = csv_path.stat().st_mtime_ns if csv_path.is_file() else 0
 
             self._send_json(
                 {
                     "sources": sources,
                     "active_source": active,
-                    "output_folder": active,
+                    "output_folder": f"{DEFAULT_COMPETITION}/{active}",
                     "available": active in available_ids,
                     # La journée affichée est déterminée par les dates UEFA,
                     # indépendamment du nombre de résultats déjà synchronisés.
@@ -416,7 +418,7 @@ class LdcRequestHandler(BaseHTTPRequestHandler):
             {
                 "ok": True,
                 "source": source,
-                "output_folder": source,
+                "output_folder": f"{DEFAULT_COMPETITION}/{source}",
                 "n_sims": n_sims,
                 "sources": _source_status(),
                 "teams": _read_source_results(source, played_src=played_src),

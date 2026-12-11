@@ -1,7 +1,8 @@
 """Orchestration de la pipeline complète (Elo -> validation -> simulation -> visuels & CSV).
 
 Remplace les anciens scripts dupliqués `main.py` / `generate_outputs.py` en une
-couche applicative unique, sans aucun recours à `importlib.reload`.
+couche applicative unique, sans aucun recours à `importlib.reload`, et supporte
+désormais plusieurs compétitions (`champions_league`, `europa_league`).
 """
 from __future__ import annotations
 
@@ -11,18 +12,29 @@ import datetime as dt
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 from ldc import data as ldc_data
 from ldc import elo as ldc_elo
+from ldc import europa_league_data as uel_data
 from ldc import simulation as sim_engine
 from ldc import visualization as viz
-from ldc.config import CHART_LANG_DIRS, DEFAULT_N_SIMS, DEFAULT_SEED, ELO_FILE, OUTPUTS_DIR, SOURCES
+from ldc.competitions import COMPETITION_ALIASES, DEFAULT_COMPETITION, get_competition
+from ldc.config import CHART_LANG_DIRS, DEFAULT_N_SIMS, DEFAULT_SEED, SOURCES
+
+_FILENAME_TRANSLITERATION = str.maketrans({
+    "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE",
+    "œ": "oe", "Œ": "OE", "ł": "l", "Ł": "L", "ß": "ss",
+})
 
 
 def safe_filename(team: str) -> str:
-    """Transforme un nom d'équipe en slug portable Windows/Linux."""
-    name = team.lower().replace("/", "-")
+    """Transforme un nom d'équipe en slug ASCII portable Windows/Linux."""
+    name = team.translate(_FILENAME_TRANSLITERATION)
+    name = unicodedata.normalize("NFKD", name)
+    name = "".join(ch for ch in name if not unicodedata.combining(ch))
+    name = name.lower().replace("/", "-")
     name = re.sub(r"[^a-z0-9_-]+", "_", name)
     return name.strip("_") or "equipe"
 
@@ -68,6 +80,7 @@ def write_remaining_matches_json(
     path: Path,
 ) -> None:
     """Exporte pour chaque match restant ses probabilités (1 / N / 2) et son importance pour les 2 clubs."""
+    n_teams = len(sim["teams"])
     n_played = int(sim.get("n_played", len(ldc_data.PLAYED)))
     outcomes = sim["match_outcomes"]
 
@@ -89,7 +102,7 @@ def write_remaining_matches_json(
         a_imp = imp_lookup.get((away, home, away), {})
         rows.append(
             {
-                "matchday": ldc_data.matchday_for_remaining(m_idx, n_played=n_played),
+                "matchday": ldc_data.matchday_for_remaining(m_idx, n_played=n_played, n_teams=n_teams),
                 "home": home,
                 "away": away,
                 "p_home": round(p_home, 4),
@@ -114,31 +127,36 @@ def _prepare_elo_source(
     date: str | None = None,
     no_refresh: bool = False,
     elo_file: Path | None = None,
+    competition: str = DEFAULT_COMPETITION,
 ) -> int:
-    """Prépare `data/elo.json` selon la source choisie (`clubelo`, `beyondelo` ou `manual`)."""
+    """Prépare le fichier `elo.json` de la compétition selon la source (`clubelo`, `beyondelo` ou `manual`)."""
+    comp = get_competition(competition)
+    target_elo_file = comp.elo_file
+
     if source == "manual":
         if elo_file is not None:
             raw = json.loads(elo_file.read_text(encoding="utf-8"))
             raw_map = raw["elo"] if isinstance(raw, dict) and "elo" in raw else raw
-            manual_elo, err = ldc_data.validate_elo_map(raw_map)
+            manual_elo, err = ldc_data.validate_elo_map(raw_map, expected_teams=comp.default_elo)
             if err or manual_elo is None:
                 print(f"Erreur : {err}", file=sys.stderr)
                 return 1
         else:
-            manual_elo = dict(ldc_data.DEFAULT_ELO)
+            manual_elo = dict(comp.default_elo)
 
         ldc_data.write_elo_json(
             manual_elo,
             date=date or dt.date.today().isoformat(),
             source="manual",
-            path=ELO_FILE,
+            path=target_elo_file,
         )
         return 0
 
-    if no_refresh and ELO_FILE.is_file():
+    if no_refresh and target_elo_file.is_file():
         try:
-            current = json.loads(ELO_FILE.read_text(encoding="utf-8"))
-            if current.get("source") == source:
+            current = json.loads(target_elo_file.read_text(encoding="utf-8"))
+            cleaned, err = ldc_data.validate_elo_map(current.get("elo"), expected_teams=comp.default_elo)
+            if current.get("source") == source and not err and cleaned is not None:
                 return 0
         except Exception:
             pass
@@ -147,6 +165,9 @@ def _prepare_elo_source(
         source=source,
         date=date,
         no_download=(no_refresh and source == "clubelo"),
+        club_names=comp.clubelo_names,
+        default_elo=comp.default_elo,
+        elo_file=target_elo_file,
     )
 
 
@@ -160,6 +181,7 @@ def _render_charts_for_language(
     importance: dict[str, list[dict]],
     pts_by_rank,
     n_sims: int,
+    theme: viz.ChartTheme | str | None = None,
 ) -> tuple[Path, Path, Path, Path]:
     """Génère l'ensemble des graphiques PNG pour une langue donnée (`fr` ou `en`)."""
     team_output_dir = target_dir / "equipes"
@@ -167,48 +189,50 @@ def _render_charts_for_language(
     team_output_dir.mkdir(parents=True, exist_ok=True)
     ranking_output_dir.mkdir(parents=True, exist_ok=True)
 
-    for index, team in enumerate(ldc_data.TEAMS, start=1):
+    teams = sim["teams"]
+    n_teams = len(teams)
+    for index, team in enumerate(teams, start=1):
         team_dir_name = safe_filename(team)
         per_team_dir = team_output_dir / team_dir_name
         per_team_dir.mkdir(parents=True, exist_ok=True)
         viz.team_card(
             team, sim, current_table, per_team_dir / "classement.png",
-            n_sims=n_sims, rank_dist=rank_dist, qualifications=qualifications, lang=lang,
+            n_sims=n_sims, rank_dist=rank_dist, qualifications=qualifications, lang=lang, theme=theme,
         )
         viz.team_points_card(
             team, sim, current_table, per_team_dir / "points.png",
-            n_sims=n_sims, qualifications=qualifications, lang=lang,
+            n_sims=n_sims, qualifications=qualifications, lang=lang, theme=theme,
         )
         viz.team_points_thresholds_card(
             team, sim, current_table, per_team_dir / "seuils_points.png",
-            n_sims=n_sims, qualifications=qualifications, lang=lang,
+            n_sims=n_sims, qualifications=qualifications, lang=lang, theme=theme,
         )
         viz.team_important_matches_card(
             team, sim, current_table, per_team_dir / "matchs_cles.png",
-            n_sims=n_sims, importance=importance, metric="rank", lang=lang,
+            n_sims=n_sims, importance=importance, metric="rank", lang=lang, theme=theme,
         )
         viz.team_important_matches_card(
             team, sim, current_table, per_team_dir / "matchs_cles_top8.png",
-            n_sims=n_sims, importance=importance, metric="top8", lang=lang,
+            n_sims=n_sims, importance=importance, metric="top8", lang=lang, theme=theme,
         )
         viz.team_important_matches_card(
             team, sim, current_table, per_team_dir / "matchs_cles_top24.png",
-            n_sims=n_sims, importance=importance, metric="top24", lang=lang,
+            n_sims=n_sims, importance=importance, metric="top24", lang=lang, theme=theme,
         )
-        print(f"[{lang.upper()} {index:02d}/{len(ldc_data.TEAMS)}] Graphiques créés : {team_dir_name}/")
+        print(f"[{lang.upper()} {index:02d}/{n_teams}] Graphiques créés : {team_dir_name}/")
 
-    for position in range(1, sim_engine.N_TEAMS + 1):
+    for position in range(1, n_teams + 1):
         viz.position_points_card(
             position, sim, ranking_output_dir / f"{position}.png",
-            n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang,
+            n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang, theme=theme,
         )
-    print(f"[{lang.upper()}] Graphiques par position créés : {ranking_output_dir} (1.png à {sim_engine.N_TEAMS}.png)")
+    print(f"[{lang.upper()}] Graphiques par position créés : {ranking_output_dir} (1.png à {n_teams}.png)")
 
     overview_path = target_dir / "classement_global.png"
-    viz.overview(sim, current_table, overview_path, qualifications=qualifications, lang=lang)
+    viz.overview(sim, current_table, overview_path, qualifications=qualifications, lang=lang, theme=theme)
 
     thresholds_path = target_dir / "seuils_points_top_8_16_24.png"
-    viz.points_thresholds_card(sim, thresholds_path, n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang)
+    viz.points_thresholds_card(sim, thresholds_path, n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang, theme=theme)
     return team_output_dir, ranking_output_dir, overview_path, thresholds_path
 
 
@@ -222,10 +246,32 @@ def run_pipeline(
     played: list[tuple[str, str, int, int]] | None = None,
     remaining: list[tuple[str, str]] | None = None,
     languages: tuple[str, ...] = viz.SUPPORTED_LANGUAGES,
+    competition: str = DEFAULT_COMPETITION,
+    refresh_matches: bool = False,
 ) -> int:
     """Exécute toute la chaîne : Elo -> vérification -> simulation -> graphiques & CSV."""
-    active_played = list(ldc_data.PLAYED if played is None else played)
-    active_remaining = list(ldc_data.REMAINING if remaining is None else remaining)
+    comp = get_competition(competition)
+    theme = viz.get_theme(comp.theme_id)
+
+    if refresh_matches and played is None and remaining is None and comp.id == "europa_league":
+        try:
+            active_played, active_remaining = uel_data.fetch_uefa_matches()
+            print(
+                f"Calendrier UEFA Europa League synchronisé : "
+                f"{len(active_played)} joués, {len(active_remaining)} restants."
+            )
+        except Exception as exc:  # noqa: BLE001 - repli sur les données locales en cas d'échec réseau
+            print(
+                f"Avertissement : synchronisation UEFA impossible ({exc}). "
+                "Utilisation des résultats locaux.",
+                file=sys.stderr,
+            )
+            active_played = list(comp.played)
+            active_remaining = list(comp.remaining)
+    else:
+        active_played = list(comp.played if played is None else played)
+        active_remaining = list(comp.remaining if remaining is None else remaining)
+
     if n_sims <= 0:
         print("Erreur : le nombre de simulations doit être strictement positif.", file=sys.stderr)
         return 2
@@ -235,19 +281,30 @@ def run_pipeline(
         print("Erreur : au moins une langue de graphique doit être spécifiée.", file=sys.stderr)
         return 2
 
-    status = _prepare_elo_source(source, date=date, no_refresh=no_refresh, elo_file=elo_file)
+    status = _prepare_elo_source(
+        source,
+        date=date,
+        no_refresh=no_refresh,
+        elo_file=elo_file,
+        competition=comp.id,
+    )
     if status != 0:
         return status
 
-    ldc_data.check(played=active_played, remaining=active_remaining)
-    elo_map, elo_date = ldc_data.load_elo()
+    ldc_data.check(
+        played=active_played,
+        remaining=active_remaining,
+        teams=comp.teams,
+        canonical_fixtures=comp.canonical_fixtures,
+    )
+    elo_map, elo_date = ldc_data.load_elo(path=comp.elo_file, default_elo=comp.default_elo)
 
-    output_dir = OUTPUTS_DIR / source
+    output_dir = comp.output_dir(source)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(
-        f"Lancement de {n_sims:,} simulations ({source}) "
-        f"pour {len(ldc_data.TEAMS)} équipes...".replace(",", " ")
+        f"Lancement de {n_sims:,} simulations ({comp.label_fr} · {source}) "
+        f"pour {len(comp.teams)} équipes...".replace(",", " ")
     )
     sim = sim_engine.simulate(
         n_sims=n_sims,
@@ -256,6 +313,9 @@ def run_pipeline(
         elo_date=elo_date,
         played=active_played,
         remaining=active_remaining,
+        teams=comp.teams,
+        competition=comp.id,
+        matchday_dates=comp.matchday_dates,
     )
 
     # Pré-calculs effectués une seule fois puis injectés dans toutes les fonctions de tracé.
@@ -263,7 +323,7 @@ def run_pipeline(
     qualifications = sim_engine.qualification_probs(sim, rank_dist=rank_dist)
     importance = sim_engine.match_importance(sim)
     pts_by_rank = sim_engine.points_by_position(sim)
-    current_table = sim_engine.current_table(played=active_played)
+    current_table = sim_engine.current_table(played=active_played, teams=comp.teams)
 
     rendered_dirs: dict[str, tuple[Path, Path, Path, Path]] = {}
     for lang in resolved_languages:
@@ -279,6 +339,7 @@ def run_pipeline(
             importance=importance,
             pts_by_rank=pts_by_rank,
             n_sims=n_sims,
+            theme=theme,
         )
 
     csv_path = output_dir / "probabilites_equipes.csv"
@@ -288,9 +349,10 @@ def run_pipeline(
     write_remaining_matches_json(sim, importance, matches_json_path)
 
     print("\nTerminé !")
+    print(f"Compétition : {comp.label_fr}")
     print(f"Source : {source}")
     print(f"Langues des graphiques : {', '.join(resolved_languages)}")
-    print(f"Équipes traitées : {len(ldc_data.TEAMS)}")
+    print(f"Équipes traitées : {len(comp.teams)}")
     for lang, (team_dir, rank_dir, ov_path, th_path) in rendered_dirs.items():
         print(f"[{lang.upper()}] Dossiers par équipe : {team_dir}")
         print(f"[{lang.upper()}] Points par position : {rank_dir}")
@@ -319,6 +381,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Exécute la pipeline complète (Elo -> vérification -> simulation -> outputs)."
     )
     parser.add_argument(
+        "-c", "--competition",
+        choices=tuple(COMPETITION_ALIASES.keys()),
+        default=DEFAULT_COMPETITION,
+        help="Compétition cible : champions_league (défaut, alias ldc/cl) ou europa_league (alias uel/el).",
+    )
+    parser.add_argument(
         "-s", "--source",
         choices=SOURCES,
         default=None,
@@ -344,7 +412,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-refresh",
         action="store_true",
-        help="Réutilise data/clubelo_ranking.html ou data/elo.json sans téléchargement réseau.",
+        help="Réutilise data/clubelo_ranking.html ou le fichier elo.json local sans téléchargement réseau.",
+    )
+    parser.add_argument(
+        "--refresh-matches",
+        action="store_true",
+        help="Pour europa_league : synchronise les 144 matchs depuis l'API publique UEFA avant simulation.",
     )
     parser.add_argument(
         "--lang",
@@ -377,4 +450,6 @@ def main(argv: list[str] | None = None) -> int:
         no_refresh=args.no_refresh,
         elo_file=args.elo_file,
         languages=languages,
+        competition=args.competition,
+        refresh_matches=args.refresh_matches,
     )

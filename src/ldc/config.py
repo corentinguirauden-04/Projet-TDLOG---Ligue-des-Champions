@@ -15,10 +15,26 @@ DATA_DIR = ROOT_DIR / "data"
 OUTPUTS_DIR = ROOT_DIR / "outputs"
 WEB_DIR = ROOT_DIR / "web"
 
-ELO_FILE = DATA_DIR / "elo.json"
+# Compétitions supportées et chemins dédiés par compétition.
+DEFAULT_COMPETITION = "champions_league"
 CLUBELO_HTML_FILE = DATA_DIR / "clubelo_ranking.html"
-LIVE_MATCHES_FILE = DATA_DIR / "live_matches.json"
-CUSTOM_ELO_FILE = OUTPUTS_DIR / "manual" / "custom_elo.json"
+
+CHAMPIONS_LEAGUE_DATA_DIR = DATA_DIR / "champions_league"
+CHAMPIONS_LEAGUE_ELO_FILE = CHAMPIONS_LEAGUE_DATA_DIR / "elo.json"
+CHAMPIONS_LEAGUE_OUTPUTS_DIR = OUTPUTS_DIR / "champions_league"
+
+EUROPA_LEAGUE_DATA_DIR = DATA_DIR / "europa_league"
+EUROPA_LEAGUE_ELO_FILE = EUROPA_LEAGUE_DATA_DIR / "elo.json"
+EUROPA_LEAGUE_OUTPUTS_DIR = OUTPUTS_DIR / "europa_league"
+
+# Alias par défaut (Ligue des Champions) pour le serveur web et les modules historiques.
+ELO_FILE = CHAMPIONS_LEAGUE_ELO_FILE
+LIVE_MATCHES_FILE = CHAMPIONS_LEAGUE_DATA_DIR / "live_matches.json"
+CUSTOM_ELO_FILE = CHAMPIONS_LEAGUE_OUTPUTS_DIR / "manual" / "custom_elo.json"
+UEFA_UEL_MATCHES_URL = (
+    "https://match.uefa.com/v5/matches?competitionId=14&seasonYear=2027"
+    "&phase=TOURNAMENT&limit=200&offset=0"
+)
 
 # Sources Elo exposées par la pipeline et l'interface web.
 SOURCES = ("clubelo", "beyondelo", "manual")
