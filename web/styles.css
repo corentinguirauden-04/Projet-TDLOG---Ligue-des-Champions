@@ -2,6 +2,15 @@
   --bg-top: #14217a;
   --bg-mid: #0c1454;
   --bg: #060b33;
+  --bg-glow-a: rgba(45, 226, 197, 0.12);
+  --bg-glow-b: rgba(255, 200, 87, 0.09);
+  --topbar-bg: rgba(6, 11, 51, 0.85);
+  --panel-deep: rgba(6, 11, 51, 0.6);
+  --panel-deeper: rgba(6, 11, 51, 0.78);
+  --panel-drawer: rgba(6, 11, 51, 0.88);
+  --card-hover: rgba(14, 23, 86, 0.78);
+  --hero-grad-a: rgba(20, 33, 122, 0.72);
+  --hero-grad-b: rgba(6, 11, 51, 0.88);
   --surface: rgba(255, 255, 255, 0.065);
   --surface-strong: rgba(255, 255, 255, 0.11);
   --surface-hover: rgba(255, 255, 255, 0.15);
@@ -11,15 +20,66 @@
   --muted: #a9b7ee;
   --top8: #2de2c5;
   --top8-soft: rgba(45, 226, 197, 0.15);
+  --top8-glow: rgba(45, 226, 197, 0.35);
+  --top8-border: rgba(45, 226, 197, 0.35);
   --play: #ffc857;
   --play-soft: rgba(255, 200, 87, 0.15);
+  --play-border: rgba(255, 200, 87, 0.35);
   --out: #ff5d8f;
   --out-soft: rgba(255, 93, 143, 0.15);
+  --out-border: rgba(255, 93, 143, 0.55);
+  --draw: #6f82cf;
+  --draw-bright: #b6c4ff;
+  --accent: #2de2c5;
+  --badge-grad: linear-gradient(135deg, var(--top8), #3b82f6);
+  --action-grad: linear-gradient(135deg, var(--play), #ffae34);
   --ink: #060b33;
+  --lightbox-bg: rgba(4, 7, 32, 0.92);
   --radius-lg: 16px;
   --radius-md: 12px;
   --radius-sm: 8px;
   --shadow: 0 14px 36px rgba(3, 6, 26, 0.45);
+}
+
+/* Charte UEFA Europa League (alignée sur UEL_THEME dans src/ldc/visualization.py) */
+html[data-competition="europa_league"] {
+  --bg-top: #241207;
+  --bg-mid: #120a06;
+  --bg: #070607;
+  --bg-glow-a: rgba(255, 107, 0, 0.14);
+  --bg-glow-b: rgba(39, 227, 168, 0.08);
+  --topbar-bg: rgba(11, 8, 7, 0.88);
+  --panel-deep: rgba(18, 13, 11, 0.72);
+  --panel-deeper: rgba(13, 9, 8, 0.86);
+  --panel-drawer: rgba(12, 9, 8, 0.93);
+  --card-hover: rgba(40, 22, 12, 0.84);
+  --hero-grad-a: rgba(46, 22, 9, 0.86);
+  --hero-grad-b: rgba(11, 8, 7, 0.94);
+  --surface: rgba(255, 255, 255, 0.055);
+  --surface-strong: rgba(255, 255, 255, 0.1);
+  --surface-hover: rgba(255, 120, 31, 0.13);
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 120, 31, 0.42);
+  --txt: #ffffff;
+  --muted: #c4bcb5;
+  --top8: #27e3a8;
+  --top8-soft: rgba(39, 227, 168, 0.15);
+  --top8-glow: rgba(255, 107, 0, 0.35);
+  --top8-border: rgba(39, 227, 168, 0.38);
+  --play: #ff781f;
+  --play-soft: rgba(255, 120, 31, 0.16);
+  --play-border: rgba(255, 120, 31, 0.42);
+  --out: #e83b68;
+  --out-soft: rgba(232, 59, 104, 0.16);
+  --out-border: rgba(232, 59, 104, 0.55);
+  --draw: #9ea6ae;
+  --draw-bright: #d9dee2;
+  --accent: #ff6b00;
+  --badge-grad: linear-gradient(135deg, #ff6b00, #ffa14a);
+  --action-grad: linear-gradient(135deg, #ff781f, #ff5400);
+  --ink: #090809;
+  --lightbox-bg: rgba(7, 6, 7, 0.94);
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -33,12 +93,13 @@ body {
   font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   color: var(--txt);
   background:
-    radial-gradient(circle at 15% 10%, rgba(45, 226, 197, 0.12), transparent 32%),
-    radial-gradient(circle at 85% 18%, rgba(255, 200, 87, 0.09), transparent 30%),
+    radial-gradient(circle at 15% 10%, var(--bg-glow-a), transparent 34%),
+    radial-gradient(circle at 85% 18%, var(--bg-glow-b), transparent 32%),
     linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 45%, var(--bg) 100%) fixed;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
+  transition: background 0.25s ease;
 }
 
 h1, h2, h3, .font-display {
@@ -52,19 +113,29 @@ h1, h2, h3, .font-display {
   top: 0;
   z-index: 50;
   backdrop-filter: blur(18px);
-  background: rgba(6, 11, 51, 0.85);
+  background: var(--topbar-bg);
   border-bottom: 1px solid var(--border);
+}
+
+html[data-competition="europa_league"] .topbar {
+  border-top: 3px solid var(--accent);
 }
 
 .topbar-inner {
   max-width: 1360px;
   margin: 0 auto;
-  padding: 14px 24px;
+  padding: 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.topbar-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
 .brand {
@@ -78,7 +149,7 @@ h1, h2, h3, .font-display {
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--top8), #3b82f6);
+  background: var(--badge-grad);
   color: var(--ink);
   font-family: "Outfit", sans-serif;
   font-weight: 800;
@@ -86,7 +157,7 @@ h1, h2, h3, .font-display {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 16px rgba(45, 226, 197, 0.35);
+  box-shadow: 0 4px 16px var(--top8-glow);
 }
 
 .brand-title {
@@ -101,11 +172,78 @@ h1, h2, h3, .font-display {
   color: var(--muted);
 }
 
+/* Sélecteur de compétition (Ligue des Champions / Europa League) */
+.competition-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--panel-deeper);
+  border: 1px solid var(--border);
+}
+
+.comp-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: "Outfit", sans-serif;
+  font-weight: 600;
+  font-size: 0.86rem;
+  padding: 7px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.comp-switch-btn:hover {
+  color: var(--txt);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.comp-switch-btn.active {
+  background: var(--surface-strong);
+  color: var(--txt);
+  font-weight: 700;
+  border-color: var(--border-strong);
+}
+
+html[data-competition="europa_league"] .comp-switch-btn[data-competition="europa_league"].active {
+  background: rgba(255, 107, 0, 0.18);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+html[data-competition="champions_league"] .comp-switch-btn[data-competition="champions_league"].active {
+  background: rgba(45, 226, 197, 0.15);
+  border-color: var(--top8);
+  color: #ffffff;
+}
+
+.comp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.comp-dot-ldc {
+  background: #2de2c5;
+}
+
+.comp-dot-uel {
+  background: #ff6b00;
+}
+
 .nav-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.045);
   padding: 5px;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -134,7 +272,13 @@ h1, h2, h3, .font-display {
   background: var(--top8);
   color: var(--ink);
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(45, 226, 197, 0.3);
+  box-shadow: 0 4px 14px var(--top8-soft);
+}
+
+html[data-competition="europa_league"] .nav-tab.active {
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.3);
 }
 
 /* Barre de réglage du modèle */
@@ -176,7 +320,7 @@ h1, h2, h3, .font-display {
 .pill-group {
   display: inline-flex;
   flex-wrap: wrap;
-  background: rgba(6, 11, 51, 0.65);
+  background: var(--panel-deep);
   padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -203,11 +347,11 @@ h1, h2, h3, .font-display {
 .pill-btn.active {
   background: var(--surface-strong);
   color: var(--txt);
-  box-shadow: inset 0 0 0 1px var(--top8);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 select, input[type="number"], input[type="search"] {
-  background: rgba(6, 11, 51, 0.78);
+  background: var(--panel-deeper);
   color: var(--txt);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -219,12 +363,12 @@ select, input[type="number"], input[type="search"] {
 }
 
 select:focus, input:focus {
-  border-color: var(--top8);
+  border-color: var(--accent);
 }
 
 .btn-action {
   border: none;
-  background: linear-gradient(135deg, var(--play), #ffae34);
+  background: var(--action-grad);
   color: var(--ink);
   font-family: "Outfit", sans-serif;
   font-weight: 700;
@@ -265,9 +409,9 @@ select:focus, input:focus {
 }
 
 .btn-ghost.active {
-  background: var(--top8);
+  background: var(--accent);
   color: var(--ink);
-  border-color: var(--top8);
+  border-color: var(--accent);
   font-weight: 700;
 }
 
@@ -284,7 +428,7 @@ select:focus, input:focus {
 .manual-editor-drawer {
   display: none;
   margin-top: 14px;
-  background: rgba(6, 11, 51, 0.88);
+  background: var(--panel-drawer);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   padding: 20px 22px;
@@ -297,8 +441,8 @@ select:focus, input:focus {
 }
 
 .rules-box {
-  background: rgba(45, 226, 197, 0.08);
-  border: 1px solid rgba(45, 226, 197, 0.28);
+  background: var(--top8-soft);
+  border: 1px solid var(--top8-border);
   border-left: 4px solid var(--top8);
   border-radius: 10px;
   padding: 13px 16px;
@@ -340,7 +484,7 @@ select:focus, input:focus {
 
 .elo-input-item.modified {
   border-color: var(--play);
-  background: rgba(255, 200, 87, 0.1);
+  background: var(--play-soft);
 }
 
 .elo-input-item label {
@@ -381,7 +525,9 @@ select:focus, input:focus {
 
 /* Section Hero & Paliers clés (Page Accueil) */
 .hero-banner {
-  background: linear-gradient(135deg, rgba(20, 33, 122, 0.72), rgba(6, 11, 51, 0.88));
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--hero-grad-a), var(--hero-grad-b));
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 26px 30px;
@@ -392,6 +538,14 @@ select:focus, input:focus {
   justify-content: space-between;
   gap: 20px;
   box-shadow: var(--shadow);
+}
+
+html[data-competition="europa_league"] .hero-banner {
+  border-left: 4px solid var(--accent);
+  background:
+    linear-gradient(125deg, transparent 74%, rgba(255, 107, 0, 0.13) 74%, rgba(255, 107, 0, 0.13) 82%, transparent 82%),
+    linear-gradient(125deg, transparent 84%, rgba(255, 107, 0, 0.08) 84%, rgba(255, 107, 0, 0.08) 90%, transparent 90%),
+    linear-gradient(135deg, var(--hero-grad-a), var(--hero-grad-b));
 }
 
 .hero-banner h1 {
@@ -505,7 +659,7 @@ select:focus, input:focus {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: rgba(6, 11, 51, 0.55);
+  background: var(--panel-deep);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   padding: 10px 13px;
@@ -565,7 +719,7 @@ select:focus, input:focus {
 
 .fr-card:hover {
   background: var(--surface-hover);
-  border-color: var(--top8);
+  border-color: var(--accent);
   transform: translateY(-2px);
 }
 
@@ -588,7 +742,7 @@ select:focus, input:focus {
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   text-align: center;
-  background: rgba(6, 11, 51, 0.55);
+  background: var(--panel-deep);
   padding: 12px 10px;
   border-radius: 8px;
 }
@@ -660,7 +814,7 @@ select:focus, input:focus {
 }
 
 .club-side-btn.active {
-  background: var(--top8);
+  background: var(--accent);
   color: var(--ink);
   font-weight: 700;
 }
@@ -695,7 +849,7 @@ select:focus, input:focus {
 }
 
 .stat-tile {
-  background: rgba(6, 11, 51, 0.6);
+  background: var(--panel-deep);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-top: 3px solid var(--top8);
   border-radius: 10px;
@@ -749,9 +903,9 @@ select:focus, input:focus {
   color: var(--muted);
   margin-bottom: 14px;
   padding: 11px 15px;
-  background: rgba(6, 11, 51, 0.5);
+  background: var(--panel-deep);
   border-radius: 8px;
-  border-left: 3px solid var(--top8);
+  border-left: 3px solid var(--accent);
   text-align: justify;
   hyphens: auto;
 }
@@ -878,7 +1032,7 @@ tbody tr:hover {
 }
 
 .duel-side {
-  background: rgba(6, 11, 51, 0.6);
+  background: var(--panel-deep);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 18px;
@@ -934,7 +1088,7 @@ tbody tr:hover {
   align-items: center;
   gap: 6px;
   flex: 1;
-  background: rgba(6, 11, 51, 0.65);
+  background: var(--panel-deep);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 5px;
@@ -976,26 +1130,26 @@ tbody tr:hover {
 }
 
 .md-pill.played-md .md-dot { background: var(--top8); opacity: 0.7; }
-.md-pill.live-md .md-dot { background: var(--out); box-shadow: 0 0 8px rgba(255, 93, 143, 0.75); }
+.md-pill.live-md .md-dot { background: var(--out); box-shadow: 0 0 8px var(--out-border); }
 .md-pill.upcoming-md .md-dot { background: var(--play); }
-.md-pill.all-md .md-dot { background: #6f82cf; }
+.md-pill.all-md .md-dot { background: var(--draw); }
 
 .md-pill.active {
   background: var(--surface-strong);
   color: var(--txt);
   font-weight: 700;
   border-color: var(--top8);
-  box-shadow: 0 3px 12px rgba(45, 226, 197, 0.22);
+  box-shadow: 0 3px 12px var(--top8-soft);
 }
 
 .md-pill.live-md.active {
   border-color: var(--out);
-  box-shadow: 0 3px 12px rgba(255, 93, 143, 0.28);
+  box-shadow: 0 3px 12px var(--out-soft);
 }
 
 .md-pill.upcoming-md.active {
   border-color: var(--play);
-  box-shadow: 0 3px 12px rgba(255, 200, 87, 0.22);
+  box-shadow: 0 3px 12px var(--play-soft);
 }
 
 .cal-sub-header {
@@ -1021,7 +1175,7 @@ tbody tr:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(6, 11, 51, 0.55);
+  background: var(--panel-deep);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 10px 15px;
@@ -1092,8 +1246,8 @@ tbody tr:hover {
 }
 
 .match-card {
-  background: rgba(6, 11, 51, 0.68);
-  border: 1px solid rgba(169, 183, 238, 0.16);
+  background: var(--panel-deep);
+  border: 1px solid var(--border);
   border-left: 4px solid var(--border-strong);
   border-radius: 12px;
   padding: 15px 17px;
@@ -1104,7 +1258,7 @@ tbody tr:hover {
 }
 
 .match-card:hover {
-  background: rgba(14, 23, 86, 0.78);
+  background: var(--card-hover);
   border-color: var(--border-strong);
   transform: translateY(-1px);
 }
@@ -1146,7 +1300,7 @@ tbody tr:hover {
 .mc-badge.high { background: var(--out-soft); color: var(--out); }
 .mc-badge.med { background: var(--play-soft); color: var(--play); }
 .mc-badge.low { background: var(--top8-soft); color: var(--top8); }
-.mc-badge.neutral { background: rgba(169, 183, 238, 0.14); color: var(--muted); }
+.mc-badge.neutral { background: rgba(255, 255, 255, 0.12); color: var(--muted); }
 
 .mc-teams {
   display: grid;
@@ -1234,7 +1388,7 @@ tbody tr:hover {
   padding: 4px 12px;
   border-radius: 8px;
   background: var(--top8-soft);
-  border: 1px solid rgba(45, 226, 197, 0.35);
+  border: 1px solid var(--top8-border);
   color: var(--top8);
   text-align: center;
   min-width: 62px;
@@ -1242,7 +1396,7 @@ tbody tr:hover {
 
 .match-score.draw {
   background: var(--play-soft);
-  border-color: rgba(255, 200, 87, 0.35);
+  border-color: var(--play-border);
   color: var(--play);
 }
 
@@ -1272,7 +1426,7 @@ tbody tr:hover {
 }
 
 .mc-prob-home.fav .mc-prob-val { color: var(--top8); font-weight: 800; }
-.mc-prob-draw.fav .mc-prob-val { color: #b6c4ff; font-weight: 800; }
+.mc-prob-draw.fav .mc-prob-val { color: var(--draw-bright); font-weight: 800; }
 .mc-prob-away.fav .mc-prob-val { color: var(--play); font-weight: 800; }
 
 .mc-prob-bar {
@@ -1286,7 +1440,7 @@ tbody tr:hover {
 }
 
 .mc-seg-home { background: var(--top8); }
-.mc-seg-draw { background: #6f82cf; }
+.mc-seg-draw { background: var(--draw); }
 .mc-seg-away { background: var(--play); }
 
 /* Importance du match pour chaque club */
@@ -1373,8 +1527,8 @@ tbody tr:hover {
 }
 
 .mc-imp-box.focused {
-  background: rgba(45, 226, 197, 0.08);
-  border-color: rgba(45, 226, 197, 0.35);
+  background: var(--top8-soft);
+  border-color: var(--top8-border);
 }
 
 .mc-imp-box.focused .mc-imp-club {
@@ -1386,7 +1540,7 @@ tbody tr:hover {
   text-align: center;
   padding: 28px 16px;
   color: var(--muted);
-  background: rgba(6, 11, 51, 0.45);
+  background: var(--panel-deep);
   border: 1px dashed var(--border);
   border-radius: 12px;
 }
@@ -1429,7 +1583,7 @@ tbody tr:hover {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(4, 7, 32, 0.92);
+  background: var(--lightbox-bg);
   backdrop-filter: blur(10px);
   display: none;
   align-items: center;
@@ -1449,7 +1603,6 @@ tbody tr:hover {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
 }
 
-
 /* Synchronisation des scores */
 .live-sync-status {
   display: block;
@@ -1458,11 +1611,11 @@ tbody tr:hover {
   font-size: 0.78rem;
   line-height: 1.35;
 }
-.live-sync-status.ok { color: #74e6c4; }
-.live-sync-status.warning { color: #ffc857; }
-.live-sync-status.muted { color: #a9b7ee; }
+.live-sync-status.ok { color: var(--top8); }
+.live-sync-status.warning { color: var(--play); }
+.live-sync-status.muted { color: var(--muted); }
 .live-match {
-  border: 1px solid rgba(255, 93, 143, 0.55);
-  box-shadow: 0 0 0 1px rgba(255, 93, 143, 0.08);
+  border: 1px solid var(--out-border);
+  box-shadow: 0 0 0 1px var(--out-soft);
 }
-.live-score { color: #ff7da4; }
+.live-score { color: var(--out); }

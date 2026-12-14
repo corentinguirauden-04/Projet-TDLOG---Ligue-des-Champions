@@ -4,6 +4,7 @@ Exemples :
     python web_app.py
     python web_app.py --host 0.0.0.0 --port 8080
 """
+
 from __future__ import annotations
 
 import sys

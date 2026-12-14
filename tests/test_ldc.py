@@ -3,6 +3,7 @@
 Exécution :
     python -m unittest discover -s tests -v
 """
+
 from __future__ import annotations
 
 import io
@@ -11,8 +12,10 @@ import sys
 import tempfile
 import unittest
 from datetime import date
-from unittest.mock import patch
+from email.message import Message
 from pathlib import Path
+from typing import Any, ClassVar
+from unittest.mock import patch
 
 import numpy as np
 
@@ -51,16 +54,12 @@ class TestDataLayer(unittest.TestCase):
         self.assertEqual(data.matchday_for_date(date(2027, 1, 28)), 8)
 
     def test_matchday_progress_uses_dates_not_result_count(self) -> None:
-        during_j5 = data.matchday_progress(
-            n_played=81, n_remaining=63, today=date(2026, 11, 24)
-        )
+        during_j5 = data.matchday_progress(n_played=81, n_remaining=63, today=date(2026, 11, 24))
         self.assertEqual(during_j5["completed"], 4)
         self.assertEqual(during_j5["in_progress"], 5)
         self.assertEqual(during_j5["played_in_current"], 9)
 
-        after_j5 = data.matchday_progress(
-            n_played=81, n_remaining=63, today=date(2026, 11, 26)
-        )
+        after_j5 = data.matchday_progress(n_played=81, n_remaining=63, today=date(2026, 11, 26))
         self.assertEqual(after_j5["completed"], 5)
         self.assertIsNone(after_j5["in_progress"])
         self.assertEqual(after_j5["calendar_matchday"], 5)
@@ -69,9 +68,7 @@ class TestDataLayer(unittest.TestCase):
             after_j5["label"],
             "journée 5 passée au calendrier (9/18 résultats confirmés)",
         )
-        fully_synced = data.matchday_progress(
-            n_played=90, n_remaining=54, today=date(2026, 11, 26)
-        )
+        fully_synced = data.matchday_progress(n_played=90, n_remaining=54, today=date(2026, 11, 26))
         self.assertEqual(fully_synced["label"], "après la journée 5")
 
     def test_validate_elo_map_accepts_default(self) -> None:
@@ -95,8 +92,8 @@ class TestDataLayer(unittest.TestCase):
         _, err_range = data.validate_elo_map(out_of_range)
         self.assertIsNotNone(err_range)
 
-        bool_val = dict(data.DEFAULT_ELO)
-        bool_val["PSG"] = True  # type: ignore[assignment]
+        bool_val: dict[str, Any] = dict(data.DEFAULT_ELO)
+        bool_val["PSG"] = True
         _, err_bool = data.validate_elo_map(bool_val)
         self.assertIsNotNone(err_bool)
 
@@ -128,11 +125,15 @@ class TestEloIngestion(unittest.TestCase):
 
     def test_cloudflare_page_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            elo.extract_records_from_html("<html><title>Just a moment...</title><body>Checking your browser</body></html>")
+            elo.extract_records_from_html(
+                "<html><title>Just a moment...</title><body>Checking your browser</body></html>"
+            )
 
 
 class TestSimulationEngine(unittest.TestCase):
     """Vérifie les propriétés mathématiques et la reproductibilité du moteur Monte Carlo."""
+
+    sim: ClassVar[dict[str, Any]]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -193,12 +194,11 @@ class TestSimulationEngine(unittest.TestCase):
             self.assertGreaterEqual(entry["top24_max"], entry["top24_min"])
 
 
-
 class TestLiveMatchSync(unittest.TestCase):
     """Teste la conversion hors-ligne des réponses fournisseur en résultats et matchs restants."""
 
     @staticmethod
-    def _api_match(home: str, away: str, status: str, hg=None, ag=None) -> dict:
+    def _api_match(home: str, away: str, status: str, hg: int | None = None, ag: int | None = None) -> dict[str, Any]:
         return {
             "homeTeam": {"name": home},
             "awayTeam": {"name": away},
@@ -385,7 +385,7 @@ class TestWebController(unittest.TestCase):
         self.assertEqual(pipeline.safe_filename("Bodo/Glimt"), "bodo-glimt")
         self.assertEqual(pipeline.safe_filename("Real Madrid"), "real_madrid")
 
-    def _dispatch_request(self, method: str, path: str, payload: dict | None = None) -> tuple[int, bytes]:
+    def _dispatch_request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> tuple[int, bytes]:
         """Invoque LdcRequestHandler en mémoire (sans socket réseau : test unitaire hermétique)."""
         body = json.dumps(payload).encode("utf-8") if payload is not None else b""
         handler = web_server.LdcRequestHandler.__new__(web_server.LdcRequestHandler)
@@ -393,7 +393,9 @@ class TestWebController(unittest.TestCase):
         handler.command = method
         handler.request_version = "HTTP/1.1"
         handler.client_address = ("127.0.0.1", 0)
-        handler.headers = {"Content-Length": str(len(body))}
+        headers = Message()
+        headers["Content-Length"] = str(len(body))
+        handler.headers = headers
         handler.rfile = io.BytesIO(body)
         handler.wfile = io.BytesIO()
         status_holder: list[int] = []
@@ -401,10 +403,19 @@ class TestWebController(unittest.TestCase):
         def _capture_response(code: int, message: str | None = None) -> None:
             status_holder.append(int(code))
 
+        def _send_header(keyword: str, value: str) -> None:
+            return None
+
+        def _end_headers() -> None:
+            return None
+
+        def _send_error(code: int, message: str | None = None, explain: str | None = None) -> None:
+            status_holder.append(int(code))
+
         handler.send_response = _capture_response  # type: ignore[method-assign]
-        handler.send_header = lambda _k, _v: None  # type: ignore[method-assign]
-        handler.end_headers = lambda: None  # type: ignore[method-assign]
-        handler.send_error = lambda code, message=None: status_holder.append(int(code))  # type: ignore[method-assign]
+        handler.send_header = _send_header  # type: ignore[method-assign]
+        handler.end_headers = _end_headers  # type: ignore[method-assign]
+        handler.send_error = _send_error  # type: ignore[method-assign]
 
         if method == "GET":
             handler.do_GET()
@@ -428,20 +439,34 @@ class TestWebController(unittest.TestCase):
         # de 500 000 simulations : toutes les dépendances variables sont isolées.
         fake_schedule = {
             "played": [{"winner": "home"}],
-            "remaining": [{
-                "p_home": 0.45, "p_draw": 0.25, "p_away": 0.30,
-                "home_imp": 0.12, "away_imp": 0.08,
-            }],
+            "remaining": [
+                {
+                    "p_home": 0.45,
+                    "p_draw": 0.25,
+                    "p_away": 0.30,
+                    "home_imp": 0.12,
+                    "away_imp": 0.08,
+                }
+            ],
         }
         with (
             patch.object(data, "today_date", return_value=date(2026, 11, 26)),
             patch.object(match_api, "get_match_state", return_value=match_api.static_match_state()),
             patch.object(
-                web_server, "_source_status",
-                return_value=[{"id": "clubelo", "label": "ClubElo", "available": True, "folder": "champions_league/clubelo"}],
+                web_server,
+                "_source_status",
+                return_value=[
+                    {
+                        "id": "clubelo",
+                        "label": "ClubElo",
+                        "available": True,
+                        "folder": "champions_league/clubelo",
+                    }
+                ],
             ),
             patch.object(
-                web_server, "_read_source_results",
+                web_server,
+                "_read_source_results",
                 return_value=[{"team": team} for team in data.TEAMS],
             ),
             patch.object(web_server, "_schedule_payload", return_value=fake_schedule),
@@ -464,9 +489,7 @@ class TestWebController(unittest.TestCase):
         first_rem = state["remaining"][0]
         for key in ("p_home", "p_draw", "p_away", "home_imp", "away_imp"):
             self.assertIn(key, first_rem)
-        self.assertAlmostEqual(
-            first_rem["p_home"] + first_rem["p_draw"] + first_rem["p_away"], 1.0, places=2
-        )
+        self.assertAlmostEqual(first_rem["p_home"] + first_rem["p_draw"] + first_rem["p_away"], 1.0, places=2)
 
         bad_status, _ = self._dispatch_request("POST", "/api/simulate", {"source": "clubelo", "n_sims": 5})
         self.assertEqual(bad_status, 400)
@@ -516,7 +539,8 @@ class TestWebController(unittest.TestCase):
         # 1. Invariants calendrier et statut d'avancement.
         self.assertTrue(data.check(played=played_81, remaining=nov25_and_rest))
         progress = data.matchday_progress(
-            n_played=len(played_81), n_remaining=len(nov25_and_rest),
+            n_played=len(played_81),
+            n_remaining=len(nov25_and_rest),
             today=date(2026, 11, 24),
         )
         self.assertEqual(progress["completed"], 4)

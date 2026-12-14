@@ -1,4 +1,5 @@
 """Suite de tests unitaires et d'intégration pour l'Europa League 2026-27."""
+
 from __future__ import annotations
 
 import json
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from typing import Any, ClassVar
 from unittest.mock import patch
 
 import numpy as np
@@ -14,7 +16,8 @@ import numpy as np
 # Permet d'importer `ldc` depuis `src/` sans installation préalable.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ldc import competitions, config, data, elo, europa_league_data as uel_data, pipeline, simulation, visualization
+from ldc import competitions, config, data, elo, pipeline, simulation, visualization
+from ldc import europa_league_data as uel_data
 
 
 class TestCompetitionRegistry(unittest.TestCase):
@@ -136,6 +139,9 @@ class TestEuropaLeagueElo(unittest.TestCase):
 class TestEuropaLeagueSimulationAndCharts(unittest.TestCase):
     """Vérifie le moteur Monte Carlo et le rendu graphique Europa League."""
 
+    sim: ClassVar[dict[str, Any]]
+    table: ClassVar[list[dict[str, Any]]]
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.sim = simulation.simulate(
@@ -217,19 +223,37 @@ class TestEuropaLeagueSimulationAndCharts(unittest.TestCase):
                 visualization.team_points_card("Juventus", self.sim, self.table, paths[1], lang=lang)
                 visualization.team_points_thresholds_card("Ararat-Armenia", self.sim, self.table, paths[2], lang=lang)
                 visualization.team_important_matches_card(
-                    "Viktoria Plzeň", self.sim, self.table, paths[3], metric="rank", lang=lang,
+                    "Viktoria Plzeň",
+                    self.sim,
+                    self.table,
+                    paths[3],
+                    metric="rank",
+                    lang=lang,
                 )
                 visualization.team_important_matches_card(
-                    "Lyon", self.sim, self.table, paths[4], metric="top8", lang=lang,
+                    "Lyon",
+                    self.sim,
+                    self.table,
+                    paths[4],
+                    metric="top8",
+                    lang=lang,
                 )
                 visualization.team_important_matches_card(
-                    "Lyon", self.sim, self.table, paths[5], metric="top24", lang=lang,
+                    "Lyon",
+                    self.sim,
+                    self.table,
+                    paths[5],
+                    metric="top24",
+                    lang=lang,
                 )
                 visualization.position_points_card(8, self.sim, paths[6], lang=lang)
                 visualization.overview(self.sim, self.table, paths[7], lang=lang)
                 visualization.points_thresholds_card(self.sim, paths[8], lang=lang)
                 visualization.objectives_card(
-                    self.sim, {"Lyon": 8, "Marseille": 24, "Rennes": 24}, paths[9], lang=lang,
+                    self.sim,
+                    {"Lyon": 8, "Marseille": 24, "Rennes": 24},
+                    paths[9],
+                    lang=lang,
                 )
                 for path in paths:
                     self.assertTrue(path.is_file() and path.stat().st_size > 1000, f"Image invalide : {path}")

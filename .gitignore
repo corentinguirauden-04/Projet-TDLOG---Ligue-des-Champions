@@ -8,16 +8,25 @@ build/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.uv/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 
-# Environnements virtuels Python
+# Environnements virtuels Python & variables d'environnement locales
 .venv/
 venv/
 env/
 ENV/
+.env
+.env.*
+!.env.example
 
 # Fichiers temporaires et ressources annexes de pages sauvegardées
 data/live_matches.json
 data/*/live_matches.json
+outputs/*/manual/custom_elo.json
 *.tmp
 *_files/
 clubelo_debug*.html

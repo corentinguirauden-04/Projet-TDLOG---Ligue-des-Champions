@@ -4,6 +4,7 @@ Remplace les anciens scripts dupliqués `main.py` / `generate_outputs.py` en une
 couche applicative unique, sans aucun recours à `importlib.reload`, et supporte
 désormais plusieurs compétitions (`champions_league`, `europa_league`).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -14,19 +15,32 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
 
 from ldc import data as ldc_data
 from ldc import elo as ldc_elo
-from ldc import europa_league_data as uel_data
+from ldc import match_api
 from ldc import simulation as sim_engine
 from ldc import visualization as viz
 from ldc.competitions import COMPETITION_ALIASES, DEFAULT_COMPETITION, get_competition
 from ldc.config import CHART_LANG_DIRS, DEFAULT_N_SIMS, DEFAULT_SEED, SOURCES
 
-_FILENAME_TRANSLITERATION = str.maketrans({
-    "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE",
-    "œ": "oe", "Œ": "OE", "ł": "l", "Ł": "L", "ß": "ss",
-})
+_FILENAME_TRANSLITERATION = str.maketrans(
+    {
+        "ø": "o",
+        "Ø": "O",
+        "æ": "ae",
+        "Æ": "AE",
+        "œ": "oe",
+        "Œ": "OE",
+        "ł": "l",
+        "Ł": "L",
+        "ß": "ss",
+    }
+)
 
 
 def safe_filename(team: str) -> str:
@@ -40,8 +54,8 @@ def safe_filename(team: str) -> str:
 
 
 def write_probabilities_csv(
-    sim: dict,
-    rank_dist,
+    sim: dict[str, Any],
+    rank_dist: npt.NDArray[np.float64],
     qualifications: dict[str, dict[str, float]],
     path: Path,
 ) -> None:
@@ -61,7 +75,7 @@ def write_probabilities_csv(
         writer.writeheader()
         for team_index, team in enumerate(sim["teams"]):
             q = qualifications[team]
-            row = {
+            row: dict[str, Any] = {
                 "equipe": team,
                 "probabilite_top8": q["top8"],
                 "probabilite_top24": q["top24"],
@@ -75,8 +89,8 @@ def write_probabilities_csv(
 
 
 def write_remaining_matches_json(
-    sim: dict,
-    importance: dict[str, list[dict]],
+    sim: dict[str, Any],
+    importance: dict[str, list[dict[str, Any]]],
     path: Path,
 ) -> None:
     """Exporte pour chaque match restant ses probabilités (1 / N / 2) et son importance pour les 2 clubs."""
@@ -85,13 +99,11 @@ def write_remaining_matches_json(
     outcomes = sim["match_outcomes"]
 
     # Indexe rapidement l'importance de chaque match par (équipe, home, away).
-    imp_lookup: dict[tuple[str, str, str], dict] = {
-        (team, entry["home"], entry["away"]): entry
-        for team, entries in importance.items()
-        for entry in entries
+    imp_lookup: dict[tuple[str, str, str], dict[str, Any]] = {
+        (team, entry["home"], entry["away"]): entry for team, entries in importance.items() for entry in entries
     }
 
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for m_idx, (home, away) in enumerate(sim["remaining"]):
         col = outcomes[:, m_idx]
         p_home = float((col == 2).mean())
@@ -174,12 +186,12 @@ def _prepare_elo_source(
 def _render_charts_for_language(
     lang: str,
     target_dir: Path,
-    sim: dict,
-    current_table: list[dict],
-    rank_dist,
+    sim: dict[str, Any],
+    current_table: list[dict[str, Any]],
+    rank_dist: npt.NDArray[np.float64],
     qualifications: dict[str, dict[str, float]],
-    importance: dict[str, list[dict]],
-    pts_by_rank,
+    importance: dict[str, list[dict[str, Any]]],
+    pts_by_rank: npt.NDArray[np.int32],
     n_sims: int,
     theme: viz.ChartTheme | str | None = None,
 ) -> tuple[Path, Path, Path, Path]:
@@ -196,35 +208,80 @@ def _render_charts_for_language(
         per_team_dir = team_output_dir / team_dir_name
         per_team_dir.mkdir(parents=True, exist_ok=True)
         viz.team_card(
-            team, sim, current_table, per_team_dir / "classement.png",
-            n_sims=n_sims, rank_dist=rank_dist, qualifications=qualifications, lang=lang, theme=theme,
+            team,
+            sim,
+            current_table,
+            per_team_dir / "classement.png",
+            n_sims=n_sims,
+            rank_dist=rank_dist,
+            qualifications=qualifications,
+            lang=lang,
+            theme=theme,
         )
         viz.team_points_card(
-            team, sim, current_table, per_team_dir / "points.png",
-            n_sims=n_sims, qualifications=qualifications, lang=lang, theme=theme,
+            team,
+            sim,
+            current_table,
+            per_team_dir / "points.png",
+            n_sims=n_sims,
+            qualifications=qualifications,
+            lang=lang,
+            theme=theme,
         )
         viz.team_points_thresholds_card(
-            team, sim, current_table, per_team_dir / "seuils_points.png",
-            n_sims=n_sims, qualifications=qualifications, lang=lang, theme=theme,
+            team,
+            sim,
+            current_table,
+            per_team_dir / "seuils_points.png",
+            n_sims=n_sims,
+            qualifications=qualifications,
+            lang=lang,
+            theme=theme,
         )
         viz.team_important_matches_card(
-            team, sim, current_table, per_team_dir / "matchs_cles.png",
-            n_sims=n_sims, importance=importance, metric="rank", lang=lang, theme=theme,
+            team,
+            sim,
+            current_table,
+            per_team_dir / "matchs_cles.png",
+            n_sims=n_sims,
+            importance=importance,
+            metric="rank",
+            lang=lang,
+            theme=theme,
         )
         viz.team_important_matches_card(
-            team, sim, current_table, per_team_dir / "matchs_cles_top8.png",
-            n_sims=n_sims, importance=importance, metric="top8", lang=lang, theme=theme,
+            team,
+            sim,
+            current_table,
+            per_team_dir / "matchs_cles_top8.png",
+            n_sims=n_sims,
+            importance=importance,
+            metric="top8",
+            lang=lang,
+            theme=theme,
         )
         viz.team_important_matches_card(
-            team, sim, current_table, per_team_dir / "matchs_cles_top24.png",
-            n_sims=n_sims, importance=importance, metric="top24", lang=lang, theme=theme,
+            team,
+            sim,
+            current_table,
+            per_team_dir / "matchs_cles_top24.png",
+            n_sims=n_sims,
+            importance=importance,
+            metric="top24",
+            lang=lang,
+            theme=theme,
         )
         print(f"[{lang.upper()} {index:02d}/{n_teams}] Graphiques créés : {team_dir_name}/")
 
     for position in range(1, n_teams + 1):
         viz.position_points_card(
-            position, sim, ranking_output_dir / f"{position}.png",
-            n_sims=n_sims, pts_by_rank=pts_by_rank, lang=lang, theme=theme,
+            position,
+            sim,
+            ranking_output_dir / f"{position}.png",
+            n_sims=n_sims,
+            pts_by_rank=pts_by_rank,
+            lang=lang,
+            theme=theme,
         )
     print(f"[{lang.upper()}] Graphiques par position créés : {ranking_output_dir} (1.png à {n_teams}.png)")
 
@@ -247,25 +304,32 @@ def run_pipeline(
     remaining: list[tuple[str, str]] | None = None,
     languages: tuple[str, ...] = viz.SUPPORTED_LANGUAGES,
     competition: str = DEFAULT_COMPETITION,
-    refresh_matches: bool = False,
+    refresh_matches: bool | None = None,
 ) -> int:
     """Exécute toute la chaîne : Elo -> vérification -> simulation -> graphiques & CSV."""
     comp = get_competition(competition)
     theme = viz.get_theme(comp.theme_id)
 
-    if refresh_matches and played is None and remaining is None and comp.id == "europa_league":
-        try:
-            active_played, active_remaining = uel_data.fetch_uefa_matches()
+    should_sync_matches = refresh_matches if refresh_matches is not None else (not no_refresh)
+    if played is None and remaining is None and should_sync_matches:
+        match_state = match_api.get_match_state(
+            force=bool(refresh_matches),
+            competition=comp.id,
+        )
+        if match_state.get("has_external_data"):
+            active_played = list(match_state["played"])
+            active_remaining = list(match_state["remaining"])
             print(
-                f"Calendrier UEFA Europa League synchronisé : "
+                f"Calendrier {comp.label_fr} synchronisé ({match_state.get('provider')}) : "
                 f"{len(active_played)} joués, {len(active_remaining)} restants."
             )
-        except Exception as exc:  # noqa: BLE001 - repli sur les données locales en cas d'échec réseau
-            print(
-                f"Avertissement : synchronisation UEFA impossible ({exc}). "
-                "Utilisation des résultats locaux.",
-                file=sys.stderr,
-            )
+        else:
+            if match_state.get("error"):
+                print(
+                    f"Avertissement : synchronisation {comp.label_fr} impossible ({match_state['error']}). "
+                    "Utilisation des résultats locaux.",
+                    file=sys.stderr,
+                )
             active_played = list(comp.played)
             active_remaining = list(comp.remaining)
     else:
@@ -303,8 +367,9 @@ def run_pipeline(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(
-        f"Lancement de {n_sims:,} simulations ({comp.label_fr} · {source}) "
-        f"pour {len(comp.teams)} équipes...".replace(",", " ")
+        f"Lancement de {n_sims:,} simulations ({comp.label_fr} · {source}) pour {len(comp.teams)} équipes...".replace(
+            ",", " "
+        )
     )
     sim = sim_engine.simulate(
         n_sims=n_sims,
@@ -381,19 +446,22 @@ def main(argv: list[str] | None = None) -> int:
         description="Exécute la pipeline complète (Elo -> vérification -> simulation -> outputs)."
     )
     parser.add_argument(
-        "-c", "--competition",
+        "-c",
+        "--competition",
         choices=tuple(COMPETITION_ALIASES.keys()),
         default=DEFAULT_COMPETITION,
         help="Compétition cible : champions_league (défaut, alias ldc/cl) ou europa_league (alias uel/el).",
     )
     parser.add_argument(
-        "-s", "--source",
+        "-s",
+        "--source",
         choices=SOURCES,
         default=None,
         help="Source des notes Elo : clubelo (défaut), beyondelo ou manual.",
     )
     parser.add_argument(
-        "-n", "--n-sims",
+        "-n",
+        "--n-sims",
         type=int,
         default=DEFAULT_N_SIMS,
         help=f"Nombre de simulations Monte Carlo (défaut : {DEFAULT_N_SIMS}).",
@@ -417,7 +485,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--refresh-matches",
         action="store_true",
-        help="Pour europa_league : synchronise les 144 matchs depuis l'API publique UEFA avant simulation.",
+        help="Force la synchronisation réseau des 144 matchs (LDC et Europa League) avant simulation.",
+    )
+    parser.add_argument(
+        "--no-refresh-matches",
+        action="store_true",
+        help="Désactive la synchronisation réseau des matchs et utilise les résultats locaux.",
     )
     parser.add_argument(
         "--lang",
@@ -442,6 +515,16 @@ def main(argv: list[str] | None = None) -> int:
         print("L'option --elo-file s'utilise uniquement avec --source manual.", file=sys.stderr)
         return 2
 
+    if args.refresh_matches and args.no_refresh_matches:
+        print("Les options --refresh-matches et --no-refresh-matches sont incompatibles.", file=sys.stderr)
+        return 2
+
+    refresh_matches: bool | None = None
+    if args.refresh_matches:
+        refresh_matches = True
+    elif args.no_refresh_matches:
+        refresh_matches = False
+
     languages = viz.SUPPORTED_LANGUAGES if args.lang == "all" else (args.lang,)
     return run_pipeline(
         source=source,
@@ -451,5 +534,5 @@ def main(argv: list[str] | None = None) -> int:
         elo_file=args.elo_file,
         languages=languages,
         competition=args.competition,
-        refresh_matches=args.refresh_matches,
+        refresh_matches=refresh_matches,
     )

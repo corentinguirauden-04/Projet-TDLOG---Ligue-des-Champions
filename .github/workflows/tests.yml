@@ -1,24 +1,38 @@
-name: Python tests
+name: Python & Web CI
 
-on:
-  push:
-    branches: [main, "feature/**"]
-  pull_request:
-    branches: [main]
+on: [pull_request, push]
 
 jobs:
-  unittest:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: |
+          uv sync --locked --dev
       - name: Check frontend JavaScript syntax
-        run: node --check web/app.js
-      - name: Run unit and integration tests
-        run: python -m unittest discover -s tests -v
+        run: |
+          make check-js
+      - name: Typecheck (mypy)
+        run: |
+          make typecheck
+      - name: Lint (ruff)
+        run: |
+          make lint
+      - name: Check format (ruff)
+        run: |
+          make check-format
+      - name: Run tests with coverage
+        run: |
+          make test-cov
+      - name: Run unittest compatibility check
+        run: |
+          uv run python -m unittest discover -s tests -v

@@ -7,6 +7,7 @@ Exemples :
     python main.py -c uel --source beyondelo --n-sims 500000
     python main.py -c uel --source manual --elo-file mon_elo.json
 """
+
 from __future__ import annotations
 
 import sys

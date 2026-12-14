@@ -9,6 +9,7 @@ Pipeline ClubElo (`--source clubelo`, défaut) :
 
 Dépendances : bibliothèque standard Python uniquement.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,12 +24,12 @@ import sys
 import unicodedata
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from ldc.config import (
-    BEYONDELO_API_KEY,
     CLUBELO_HTML_FILE,
     CLUBELO_RANKING_URL,
     DATA_DIR,
@@ -36,6 +37,7 @@ from ldc.config import (
     MAX_ELO,
     MIN_ELO,
     ROOT_DIR,
+    get_beyondelo_api_key,
 )
 from ldc.data import DEFAULT_ELO, write_elo_json
 
@@ -85,12 +87,23 @@ NAME_KEYS = ("club", "clubname", "team", "teamname", "name", "nom")
 ELO_KEYS = ("elo", "clubelo", "elorating", "rating")
 
 
+_NORM_TRANSLITERATION: dict[str, str | int | None] = {
+    "ø": "o",
+    "Ø": "O",
+    "æ": "ae",
+    "Æ": "AE",
+    "œ": "oe",
+    "Œ": "OE",
+    "ł": "l",
+    "Ł": "L",
+    "ß": "ss",
+}
+_NORM_TABLE = str.maketrans(_NORM_TRANSLITERATION)
+
+
 def _norm(value: Any) -> str:
     """Normalise un nom de club ou un en-tête (accents, casse et ponctuation ignorés)."""
-    text = str(value).translate(str.maketrans({
-        "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE",
-        "œ": "oe", "Œ": "OE", "ł": "l", "Ł": "L", "ß": "ss",
-    }))
+    text = str(value).translate(_NORM_TABLE)
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c))
     return "".join(c.lower() for c in text if c.isalnum())
@@ -245,9 +258,7 @@ def _extract_elo_data_from_script(script: str) -> list[tuple[str, float]]:
                 if isinstance(row, (list, tuple)) and len(row) >= 2:
                     raw_rows.append((str(row[0]), str(row[1])))
     except (SyntaxError, ValueError):
-        for cell_html, elo_str in re.findall(
-            r"\[\s*'(<td\b.*?</td>)'\s*,\s*'([^']+)'", match.group(1), re.S
-        ):
+        for cell_html, elo_str in re.findall(r"\[\s*'(<td\b.*?</td>)'\s*,\s*'([^']+)'", match.group(1), re.S):
             raw_rows.append((cell_html, elo_str))
 
     records: list[tuple[str, float]] = []
@@ -275,7 +286,7 @@ def _extract_table_rows(tables: list[list[list[str]]]) -> list[tuple[str, float]
             elo_idx = next((i for i, h in enumerate(headers) if h in ELO_KEYS), None)
             if name_idx is None or elo_idx is None:
                 continue
-            for data_row in table[header_index + 1:]:
+            for data_row in table[header_index + 1 :]:
                 if max(name_idx, elo_idx) >= len(data_row):
                     continue
                 name = re.sub(r"^\d+\s+", "", data_row[name_idx].strip())
@@ -298,13 +309,15 @@ def extract_records_from_html(html: str) -> tuple[list[tuple[str, float]], str]:
     visible_text = " ".join(collector.page_text).lower()
 
     challenge_markers = (
-        "un instant", "just a moment", "checking your browser",
-        "cf-chl-", "challenge-platform", "cloudflare",
+        "un instant",
+        "just a moment",
+        "checking your browser",
+        "cf-chl-",
+        "challenge-platform",
+        "cloudflare",
     )
     if any(marker in title.lower() or marker in visible_text for marker in challenge_markers):
-        raise ValueError(
-            "Le fichier HTML contient une page de vérification Cloudflare, pas le classement."
-        )
+        raise ValueError("Le fichier HTML contient une page de vérification Cloudflare, pas le classement.")
 
     records: list[tuple[str, float]] = []
     for script in collector.scripts:
@@ -419,23 +432,29 @@ def _fetch_api_clubelo(date: str) -> str:
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
             with urllib.request.urlopen(request, timeout=4) as response:
-                text = response.read().decode("utf-8-sig")
+                text = str(response.read().decode("utf-8-sig"))
             first_line = text.splitlines()[0] if text else ""
             if "Club" not in first_line or "Elo" not in first_line:
                 raise ValueError("La réponse ne ressemble pas au CSV ClubElo attendu")
             return text
-        except Exception as exc:  # noqa: BLE001 - essaie le schéma suivant puis le HTML
+        except Exception as exc:
             errors.append(f"{scheme}: {exc}")
     raise RuntimeError("API indisponible : " + " ; ".join(errors))
 
 
 def _fetch_api_beyondelo(date: str) -> str:
     """Récupère les notes Elo depuis l'API beyondELO et les normalise au format CSV `(Club, Elo)`."""
+    api_key = get_beyondelo_api_key()
+    if not api_key:
+        raise RuntimeError(
+            "Clé API beyondELO absente : définis BEYONDELO_API_KEY dans `.env`, `.venv/.env` "
+            "ou les variables d'environnement."
+        )
     url = f"https://public-api.beyondelo.com/v1/rankings/clubs?date={date}"
     request = urllib.request.Request(
         url,
         headers={
-            "X-API-Key": BEYONDELO_API_KEY,
+            "X-API-Key": api_key,
             "Accept": "application/json",
             "User-Agent": "Mozilla/5.0",
         },
@@ -446,7 +465,7 @@ def _fetch_api_beyondelo(date: str) -> str:
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"API beyondELO HTTP {exc.code} : {body}") from exc
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise RuntimeError(f"API beyondELO indisponible : {exc}") from exc
 
     clubs = payload.get("data")
@@ -484,7 +503,7 @@ def _read_html_sources(paths: list[Path]) -> tuple[list[tuple[str, float]], str]
             page_records, summary = extract_records_from_html(html)
             collected.extend(page_records)
             print(f"  - {path.name} : {summary}")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print(f"  - {path.name} : ERREUR : {exc}")
     return collected, ", ".join(path.name for path in paths)
 
@@ -538,7 +557,7 @@ def fetch_and_save_elo(
                 try:
                     summary = _download_clubelo_html(CLUBELO_HTML_FILE)
                     print(f"  OK  {CLUBELO_HTML_FILE.name} mis à jour ({summary})")
-                except Exception as dl_exc:  # noqa: BLE001
+                except Exception as dl_exc:
                     print(
                         f"  Avertissement : téléchargement HTML impossible ({dl_exc}). "
                         "Utilisation du fichier local existant.",
@@ -581,9 +600,7 @@ def fetch_and_save_elo(
 def main(argv: list[str] | None = None) -> int:
     from ldc.competitions import COMPETITION_ALIASES, DEFAULT_COMPETITION, get_competition
 
-    parser = argparse.ArgumentParser(
-        description="Récupère les notes Elo des 36 clubs de la phase de ligue."
-    )
+    parser = argparse.ArgumentParser(description="Récupère les notes Elo des 36 clubs de la phase de ligue.")
     parser.add_argument(
         "-c",
         "--competition",

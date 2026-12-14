@@ -3,26 +3,55 @@
 Source des matchs : UEFA.com (mise à jour du 4 novembre 2026).
 Convention : "Domicile - Extérieur", la première équipe reçoit.
 """
+
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
-from typing import Iterable
+from typing import Any
 
 from ldc.config import ELO_FILE, MAX_ELO, MIN_ELO
 
 # Notes Elo manuelles de secours (36 clubs de la phase de ligue).
 # Remplacées dynamiquement par data/champions_league/elo.json via `load_elo()`.
 DEFAULT_ELO: dict[str, int] = {
-    "AEK": 1695, "Arsenal": 2047, "Aston Villa": 1899, "Atletico": 1910, "Dortmund": 1899,
-    "Barcelona": 2032, "Bayern": 2046, "Bodo/Glimt": 1779, "Club Brugge": 1839, "Como": 1838,
-    "Fenerbahce": 1779, "Feyenoord": 1716, "Galatasaray": 1824, "Inter": 1949, "LASK": 1643,
-    "Leipzig": 1832, "Lens": 1779, "Lille": 1780, "Liverpool": 1937, "Man City": 2002,
-    "Man United": 1851, "Napoli": 1818, "PSG": 1989, "Porto": 1843, "PSV": 1782,
-    "Real Betis": 1829, "Real Madrid": 2001, "Roma": 1865, "Slovan Bratislava": 1541,
-    "Sabah": 1558, "Shakhtar": 1687, "Slavia Praha": 1744, "Sporting CP": 1863,
-    "Viking": 1715, "Villarreal": 1789,
+    "AEK": 1695,
+    "Arsenal": 2047,
+    "Aston Villa": 1899,
+    "Atletico": 1910,
+    "Dortmund": 1899,
+    "Barcelona": 2032,
+    "Bayern": 2046,
+    "Bodo/Glimt": 1779,
+    "Club Brugge": 1839,
+    "Como": 1838,
+    "Fenerbahce": 1779,
+    "Feyenoord": 1716,
+    "Galatasaray": 1824,
+    "Inter": 1949,
+    "LASK": 1643,
+    "Leipzig": 1832,
+    "Lens": 1779,
+    "Lille": 1780,
+    "Liverpool": 1937,
+    "Man City": 2002,
+    "Man United": 1851,
+    "Napoli": 1818,
+    "PSG": 1989,
+    "Porto": 1843,
+    "PSV": 1782,
+    "Real Betis": 1829,
+    "Real Madrid": 2001,
+    "Roma": 1865,
+    "Slovan Bratislava": 1541,
+    "Sabah": 1558,
+    "Shakhtar": 1687,
+    "Slavia Praha": 1744,
+    "Sporting CP": 1863,
+    "Viking": 1715,
+    "Villarreal": 1789,
     "Stuttgart": 1819,
 }
 
@@ -184,7 +213,7 @@ def _split_result(line: str) -> tuple[str, str, int, int]:
         if "-" in token:
             left, _, right = token.partition("-")
             if left.isdigit() and right.isdigit():
-                return " ".join(tokens[:i]), " ".join(tokens[i + 1:]), int(left), int(right)
+                return " ".join(tokens[:i]), " ".join(tokens[i + 1 :]), int(left), int(right)
     raise ValueError(f"Score introuvable : {line}")
 
 
@@ -281,7 +310,7 @@ def matchday_progress(
     today: date | None = None,
     matchday_dates: dict[int, tuple[date, date]] | None = None,
     n_teams: int | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Avancement calendaire des journées, avec le nombre de résultats déjà reçus.
 
     Les dates UEFA déterminent la journée en cours ou la dernière journée passée.
@@ -314,10 +343,7 @@ def matchday_progress(
             # synchronisation incomplète des résultats de la dernière journée.
             played_in_current = max(0, min(played_count - (completed - 1) * mpd, mpd))
             if played_in_current < mpd:
-                label = (
-                    f"journée {completed} passée au calendrier "
-                    f"({played_in_current}/{mpd} résultats confirmés)"
-                )
+                label = f"journée {completed} passée au calendrier ({played_in_current}/{mpd} résultats confirmés)"
             else:
                 label = f"après la journée {completed}"
 
@@ -352,7 +378,7 @@ def validate_elo_map(
         if isinstance(val, bool):
             return None, f"La note de {team} doit être un nombre entier."
         try:
-            num = int(round(float(val)))
+            num = round(float(val))
         except (TypeError, ValueError):
             return None, f"La note de {team} doit être un nombre entier."
         if not MIN_ELO <= num <= MAX_ELO:
@@ -422,17 +448,13 @@ def check(
     # PLAYED + REMAINING : pendant une journée, les matchs terminés peuvent être
     # n'importe quel sous-ensemble des 18 affiches (pas nécessairement un préfixe).
     if canonical_fixtures is None:
-        base_fixtures = (
-            [(h, a) for h, a, _, _ in PLAYED] + list(REMAINING)
-            if teams is None
-            else all_matches
-        )
+        base_fixtures = [(h, a) for h, a, _, _ in PLAYED] + list(REMAINING) if teams is None else all_matches
     else:
         base_fixtures = list(canonical_fixtures)
     canonical_pairs = {frozenset(pair) for pair in base_fixtures}
     assert {frozenset(pair) for pair in all_matches} == canonical_pairs
     for start in range(0, len(base_fixtures), mpd):
-        block = base_fixtures[start:start + mpd]
+        block = base_fixtures[start : start + mpd]
         teams_in_block = {t for pair in block for t in pair}
         assert len(teams_in_block) == len(active_teams), (start // mpd + 1, len(teams_in_block))
     return True
