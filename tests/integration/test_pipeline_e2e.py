@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from ldc import competitions, pipeline, visualization
+from ldc import competitions, data, pipeline, visualization
 
 # PNG 1x1 valide utilisé uniquement pour accélérer les graphiques secondaires (clubs 2..36).
 _TINY_PNG = (
@@ -190,6 +190,12 @@ def test_pipeline_prompt_source_and_live_refresh_branches(
 
     spec_uel = _isolate_competition(tmp_path, monkeypatch, "europa_league")
     _turbo_secondary_charts(monkeypatch, spec_uel.teams[0])
+    data.write_elo_json(
+        dict(spec_uel.default_elo),
+        date="2026-12-14",
+        source="beyondelo",
+        path=spec_uel.elo_file,
+    )
 
     # 1. Synchro live active (`has_external_data=True`) + source beyondelo locale réutilisée
     fake_state = match_api.static_match_state("europa_league")

@@ -15,6 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ldc import competitions, match_api, simulation, web_server
 
 
+@pytest.fixture(autouse=True)
+def hermetic_api_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isole les tests des clés API locales (.env) pour reproduire l'environnement CI."""
+    monkeypatch.delenv("BEYONDELO_API_KEY", raising=False)
+    monkeypatch.delenv("FOOTBALL_DATA_API_TOKEN", raising=False)
+
+
 @pytest.fixture
 def isolated_runtime_caches() -> Iterator[None]:
     """Isole les caches mémoire de `match_api` et `web_server` autour d'un test."""
