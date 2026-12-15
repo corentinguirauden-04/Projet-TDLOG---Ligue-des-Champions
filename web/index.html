@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-competition="champions_league">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" id="meta-description" content="Observatoire statistique et projections Monte Carlo pour la Ligue des Champions et l'Europa League 2026-2027.">
   <title>Ligue des Champions 2026-27 — Observatoire & Projections</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,15 +15,28 @@
   <!-- Navigation principale -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" onclick="navigateTo('page-home')">
-        <div class="brand-badge">LDC</div>
-        <div>
-          <div class="brand-title">OBSERVATOIRE LIGUE DES CHAMPIONS</div>
-          <div class="brand-sub" id="brand-matchday-sub">Saison 2026-2027 · Projections</div>
+      <div class="topbar-head">
+        <div class="brand" onclick="navigateTo('page-home')">
+          <div class="brand-badge" id="brand-badge">LDC</div>
+          <div>
+            <div class="brand-title" id="brand-title">OBSERVATOIRE LIGUE DES CHAMPIONS</div>
+            <div class="brand-sub" id="brand-matchday-sub">Saison 2026-2027 · Projections</div>
+          </div>
+        </div>
+
+        <div class="competition-switcher" id="competition-switcher" role="group" aria-label="Choix de la compétition">
+          <button class="comp-switch-btn active" data-competition="champions_league" type="button" aria-pressed="true">
+            <span class="comp-dot comp-dot-ldc" aria-hidden="true"></span>
+            <span>Ligue des Champions</span>
+          </button>
+          <button class="comp-switch-btn" data-competition="europa_league" type="button" aria-pressed="false">
+            <span class="comp-dot comp-dot-uel" aria-hidden="true"></span>
+            <span>Europa League</span>
+          </button>
         </div>
       </div>
 
-      <nav class="nav-tabs" id="main-nav">
+      <nav class="nav-tabs" id="main-nav" aria-label="Navigation des pages">
         <button class="nav-tab active" data-page="page-home" type="button">Accueil & Repères</button>
         <button class="nav-tab" data-page="page-club" type="button">Explorateur par Club</button>
         <button class="nav-tab" data-page="page-standings" type="button">Classement & Seuils</button>
@@ -87,8 +101,8 @@
         <strong>Règles à respecter pour remplir les notes :</strong>
         <ul>
           <li><strong>Valeurs autorisées :</strong> chaque club doit avoir un <strong>nombre entier compris entre 500 et 3 000</strong> (aucune case ne peut être laissée vide).</li>
-          <li><strong>Repères d'échelle :</strong> environ <strong>1 550</strong> pour un petit club européen, <strong>1 800</strong> pour un club régulier de Ligue des Champions, et <strong>2 000 à 2 150</strong> pour les grands favoris au titre.</li>
-          <li><strong>Effet d'un écart :</strong> une différence de <strong>+100 points</strong> équivaut approximativement à l'avantage de recevoir à domicile (~64 % de chances de victoire hors match nul). Les valeurs modifiées par rapport aux notes par défaut s'affichent en ambre.</li>
+          <li id="elo-scale-rule"><strong>Repères d'échelle :</strong> environ <strong>1 550</strong> pour un petit club européen, <strong>1 800</strong> pour un club régulier de Ligue des Champions, et <strong>2 000 à 2 150</strong> pour les grands favoris au titre.</li>
+          <li><strong>Effet d'un écart :</strong> une différence de <strong>+100 points</strong> équivaut approximativement à l'avantage de recevoir à domicile (~64 % de chances de victoire hors match nul). Les valeurs modifiées par rapport aux notes par défaut s'affichent en couleur d'accent.</li>
         </ul>
       </div>
 
@@ -103,7 +117,7 @@
     <section id="page-home" class="page-view active">
       <div class="hero-banner">
         <div>
-          <h1>Qui rejoindra les huitièmes de finale ?</h1>
+          <h1 id="home-hero-title">Qui rejoindra les huitièmes de finale ?</h1>
           <p id="home-hero-desc">
             Explorez les chances de qualification de chacun des 36 clubs européens, le nombre de points nécessaires à chaque palier et les affiches les plus décisives.
           </p>
@@ -116,7 +130,7 @@
       <div id="tiers-container" class="tiers-grid"></div>
 
       <h2 class="section-title">Focus Clubs Français</h2>
-      <p class="section-desc">Situation et perspectives de qualification pour le PSG, Lille et Lens.</p>
+      <p class="section-desc" id="french-focus-desc">Situation et perspectives de qualification pour le PSG, Lille et Lens.</p>
       <div id="french-container" class="fr-grid"></div>
     </section>
 
@@ -221,7 +235,7 @@
 
         <!-- Sous-vue 2 : Classement global PNG -->
         <div id="sub-overview" style="display: none; margin-top: 16px;">
-          <div class="chart-caption">
+          <div class="chart-caption" id="overview-chart-caption">
             Vue synthétique des 36 équipes : probabilité de qualification directe en 8es (vert), de passage par les barrages (jaune) ou d'élimination (rose).
           </div>
           <div class="single-chart-wrap">
@@ -231,7 +245,7 @@
 
         <!-- Sous-vue 3 : Seuils de points PNG -->
         <div id="sub-thresholds" style="display: none; margin-top: 16px;">
-          <div class="chart-caption">
+          <div class="chart-caption" id="thresholds-chart-caption">
             Combien de points faut-il viser ? Pour chaque total final de points, ce graphique empilé indique la probabilité de terminer directement en 8es (vert), en barrages (jaune) ou éliminé (rose).
           </div>
           <div class="single-chart-wrap">
@@ -330,7 +344,7 @@
       <div class="hero-banner">
         <div>
           <h1>Comment fonctionnent nos projections ?</h1>
-          <p>
+          <p id="about-hero-desc">
             Cette application combine les résultats réels de la Ligue des Champions avec une modélisation statistique
             de toutes les rencontres restantes afin d'estimer les chances de chaque club.
           </p>
@@ -361,7 +375,7 @@
 
         <div class="prose-card">
           <h3>3. Simulation des matchs restants</h3>
-          <p>Pour chaque scénario simulé, les 72 matchs déjà joués (J1 à J4) sont conservés tels quels, puis les 72 matchs restants (J5 à J8) sont joués virtuellement :</p>
+          <p id="about-sim-intro">Pour chaque scénario simulé, les matchs déjà joués sont conservés tels quels, puis les rencontres restantes sont simulées virtuellement :</p>
           <ul>
             <li>L'écart de niveau entre les deux équipes (avec un bonus pour l'équipe à domicile) détermine le nombre moyen de buts attendus de chaque côté.</li>
             <li>Les scores exacts sont tirés aléatoirement selon une loi de Poisson, ce qui reproduit fidèlement la fréquence des victoires, des matchs nuls et des surprises.</li>
@@ -371,7 +385,7 @@
 
         <div class="prose-card">
           <h3>4. Comment sont identifiés les « 10 matchs décisifs » ?</h3>
-          <p>Sur la fiche de chaque club, le graphique des <strong>Matchs clés</strong> classe les 72 rencontres restantes selon leur impact sur le classement final du club :</p>
+          <p id="about-key-matches-intro">Sur la fiche de chaque club, le graphique des <strong>Matchs clés</strong> classe les rencontres restantes selon leur impact sur le classement final du club :</p>
           <ul>
             <li>Pour chaque match, on calcule le classement moyen du club dans trois cas : victoire à domicile, match nul, ou victoire à l'extérieur.</li>
             <li>On mesure ensuite le plus grand écart de classement (en places) entre ces trois issues (du pire au meilleur cas).</li>

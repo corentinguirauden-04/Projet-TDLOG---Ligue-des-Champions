@@ -5,18 +5,25 @@ Zones de classement :
   - Europa League : dégradé noir/charbon ambré avec vagues énergétiques obliques et filet orange officiel,
     Top 8 (émeraude), barrages (orange UEL), élimination (rubis-framboise).
 """
+
 from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import Polygon, Rectangle
 import numpy as np
+import numpy.typing as npt
+from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+from matplotlib.patches import Polygon, Rectangle
 
 from ldc import data as ldc_data
 from ldc import simulation as s
@@ -25,27 +32,47 @@ SUPPORTED_LANGUAGES = ("fr", "en")
 
 _FR_MONTHS = (
     "",
-    "janvier", "février", "mars", "avril", "mai", "juin",
-    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
 )
 _EN_MONTHS = (
     "",
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 )
 
 # Palette historique Ligue des Champions (conservée telle quelle pour la rétrocompatibilité).
-BG_TOP = "#14217a"    # bleu foncé (haut du dégradé)
-BG = "#060b33"        # bleu nuit (bas du dégradé)
-INK = "#060b33"       # texte sombre posé sur les barres claires
-PANEL = "#ffffff16"   # panneaux translucides
+BG_TOP = "#14217a"  # bleu foncé (haut du dégradé)
+BG = "#060b33"  # bleu nuit (bas du dégradé)
+INK = "#060b33"  # texte sombre posé sur les barres claires
+PANEL = "#ffffff16"  # panneaux translucides
 TXT = "#ffffff"
 MUTED = "#a9b7ee"
-C_TOP8 = "#2de2c5"    # vert-cyan : 8es de finale directs / moyenne
-C_PLAY = "#ffc857"    # ambre : barrages / plage probable 80 %
-C_OUT = "#ff5d8f"     # rose-rouge : éliminé
-C_TAIL = "#5d73cc"    # bleu-indigo doux : scénarios extrêmes (20 %)
-C_NEUTRAL = "#8da4ff" # bleu-lavande neutre : indicateurs informatifs
+C_TOP8 = "#2de2c5"  # vert-cyan : 8es de finale directs / moyenne
+C_PLAY = "#ffc857"  # ambre : barrages / plage probable 80 %
+C_OUT = "#ff5d8f"  # rose-rouge : éliminé
+C_TAIL = "#5d73cc"  # bleu-indigo doux : scénarios extrêmes (20 %)
+C_NEUTRAL = "#8da4ff"  # bleu-lavande neutre : indicateurs informatifs
 
 
 @dataclass(frozen=True)
@@ -128,13 +155,15 @@ _THEME_CMAPS: dict[str, LinearSegmentedColormap] = {
     for theme_id, th in THEMES.items()
 }
 
-plt.rcParams.update({
-    "font.family": "DejaVu Sans",
-    "text.color": TXT,
-    "axes.labelcolor": MUTED,
-    "xtick.color": MUTED,
-    "ytick.color": MUTED,
-})
+plt.rcParams.update(
+    {
+        "font.family": "DejaVu Sans",
+        "text.color": TXT,
+        "axes.labelcolor": MUTED,
+        "xtick.color": MUTED,
+        "ytick.color": MUTED,
+    }
+)
 
 
 def get_theme(theme_or_competition: ChartTheme | str | None = None) -> ChartTheme:
@@ -149,7 +178,7 @@ def get_theme(theme_or_competition: ChartTheme | str | None = None) -> ChartThem
     return THEMES.get(key, LDC_THEME)
 
 
-def _resolve_theme(sim: dict | None, theme: ChartTheme | str | None) -> ChartTheme:
+def _resolve_theme(sim: dict[str, Any] | None, theme: ChartTheme | str | None) -> ChartTheme:
     """Détermine la charte à utiliser : argument explicite, sinon compétition portée par `sim`."""
     if theme is not None:
         return get_theme(theme)
@@ -170,10 +199,7 @@ def _normalize_lang(lang: str) -> str:
 
 def _ordinal_en(number: int) -> str:
     """Formate un entier en ordinal anglais (`1st`, `2nd`, `3rd`, `11th`, `24th`...)."""
-    if 11 <= (number % 100) <= 13:
-        suffix = "th"
-    else:
-        suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+    suffix = "th" if 11 <= (number % 100) <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
     return f"{number}{suffix}"
 
 
@@ -209,12 +235,13 @@ def _format_en_date(iso_date: str | None) -> str:
     return f"{d.day} {_EN_MONTHS[d.month]} {d.year}"
 
 
-def _resolve_matchday_dates(sim: dict | None) -> dict[int, tuple[dt.date, dt.date]] | None:
+def _resolve_matchday_dates(sim: dict[str, Any] | None) -> dict[int, tuple[dt.date, dt.date]] | None:
     """Retourne les dates de journées propres à la compétition de `sim` (ou None)."""
     if not sim:
         return None
-    if sim.get("matchday_dates") is not None:
-        return sim["matchday_dates"]
+    raw_dates = sim.get("matchday_dates")
+    if isinstance(raw_dates, dict):
+        return raw_dates
     comp_id = sim.get("competition")
     if comp_id:
         from ldc.competitions import get_competition
@@ -224,7 +251,7 @@ def _resolve_matchday_dates(sim: dict | None) -> dict[int, tuple[dt.date, dt.dat
 
 
 def _matchday_date_label(
-    sim: dict | None = None,
+    sim: dict[str, Any] | None = None,
     elo_date: str | None = None,
     lang: str = "fr",
     capitalize: bool = False,
@@ -264,7 +291,7 @@ def _matchday_date_label(
     return label
 
 
-def _draw_uel_energy_waves(bg_ax, theme: ChartTheme, compact: bool = False) -> None:
+def _draw_uel_energy_waves(bg_ax: Axes, theme: ChartTheme, compact: bool = False) -> None:
     """Dessine les rubans géométriques obliques (vagues énergétiques UEL) en arrière-plan."""
     accent = theme.accent or theme.c_play
     if compact:
@@ -290,14 +317,14 @@ def _draw_uel_energy_waves(bg_ax, theme: ChartTheme, compact: bool = False) -> N
         bg_ax.add_patch(Polygon(coords, closed=True, facecolor=color, edgecolor="none", alpha=alpha, zorder=1))
 
 
-def _new_fig(size: tuple[float, float], theme: ChartTheme = LDC_THEME, compact_waves: bool = False):
+def _new_fig(size: tuple[float, float], theme: ChartTheme = LDC_THEME, compact_waves: bool = False) -> Figure:
     """Crée une figure Matplotlib au fond dégradé et motifs géométriques propres au thème."""
     fig = plt.figure(figsize=size, facecolor=theme.bg_bottom)
-    bg = fig.add_axes([0, 0, 1, 1], zorder=-10)
+    bg = fig.add_axes((0.0, 0.0, 1.0, 1.0), zorder=-10)
     cmap = _THEME_CMAPS.get(theme.id)
     if cmap is None:
         cmap = LinearSegmentedColormap.from_list(f"{theme.id}_bg", [theme.bg_top, theme.bg_bottom])
-    bg.imshow(np.linspace(0, 1, 256)[:, None], aspect="auto", cmap=cmap, extent=[0, 1, 0, 1], zorder=0)
+    bg.imshow(np.linspace(0, 1, 256)[:, None], aspect="auto", cmap=cmap, extent=(0.0, 1.0, 0.0, 1.0), zorder=0)
     bg.set_xlim(0, 1)
     bg.set_ylim(0, 1)
     if theme.energy_waves:
@@ -306,8 +333,9 @@ def _new_fig(size: tuple[float, float], theme: ChartTheme = LDC_THEME, compact_w
 
     if theme.accent:
         fig.patches.append(
-            Rectangle((0, 0.992), 1.0, 0.008, transform=fig.transFigure,
-                      facecolor=theme.accent, edgecolor="none", zorder=-8)
+            Rectangle(
+                (0, 0.992), 1.0, 0.008, transform=fig.transFigure, facecolor=theme.accent, edgecolor="none", zorder=-8
+            )
         )
     return fig
 
@@ -333,7 +361,7 @@ def pct(x: float, lang: str = "fr") -> str:
 
 
 def _draw_kpi_boxes(
-    fig,
+    fig: Figure,
     boxes: list[tuple[str, str, str, str]],
     theme: ChartTheme = LDC_THEME,
 ) -> None:
@@ -343,10 +371,21 @@ def _draw_kpi_boxes(
     lw = 0.7 if edge != "none" else 0.0
     for k, (title, sub, val_text, col) in enumerate(boxes):
         x = x0 + k * (w + gap)
-        fig.patches.append(Rectangle((x, 0.67), w, 0.14, transform=fig.transFigure,
-                                     facecolor=theme.panel, edgecolor=edge, linewidth=lw, zorder=1))
-        fig.patches.append(Rectangle((x, 0.67), 0.006, 0.14, transform=fig.transFigure,
-                                     facecolor=col, edgecolor="none", zorder=2))
+        fig.patches.append(
+            Rectangle(
+                (x, 0.67),
+                w,
+                0.14,
+                transform=fig.transFigure,
+                facecolor=theme.panel,
+                edgecolor=edge,
+                linewidth=lw,
+                zorder=1,
+            )
+        )
+        fig.patches.append(
+            Rectangle((x, 0.67), 0.006, 0.14, transform=fig.transFigure, facecolor=col, edgecolor="none", zorder=2)
+        )
         title_size = 10 if len(title) <= 22 else 8.5
         val_size = 24 if len(val_text) <= 8 else 19
         sub_size = 7.3 if len(sub) > 30 else 8.5
@@ -356,7 +395,7 @@ def _draw_kpi_boxes(
             fig.text(x + w - 0.014, 0.688, sub, fontsize=sub_size, color=theme.muted, ha="right", va="center")
 
 
-def _style_bar_axes(ax, theme: ChartTheme = LDC_THEME) -> None:
+def _style_bar_axes(ax: Axes, theme: ChartTheme = LDC_THEME) -> None:
     """Applique le style commun des axes (grille horizontale discrète, épines épurées)."""
     ax.grid(axis="y", color=theme.txt, alpha=0.12, linewidth=0.7, zorder=0)
     for sp in ("top", "right"):
@@ -367,7 +406,7 @@ def _style_bar_axes(ax, theme: ChartTheme = LDC_THEME) -> None:
     ax.tick_params(axis="y", length=0, colors=theme.muted)
 
 
-def _draw_footer(fig, n_sims: int, lang: str = "fr", theme: ChartTheme = LDC_THEME) -> None:
+def _draw_footer(fig: Figure, n_sims: int, lang: str = "fr", theme: ChartTheme = LDC_THEME) -> None:
     """Ajoute le pied de page méthodologique standard (et le marqueur de compétition)."""
     lang = _normalize_lang(lang)
     text = (
@@ -397,12 +436,12 @@ def _draw_footer(fig, n_sims: int, lang: str = "fr", theme: ChartTheme = LDC_THE
 
 
 def _draw_points_histogram(
-    fig,
-    sample_pts: np.ndarray,
+    fig: Figure,
+    sample_pts: npt.NDArray[np.integer[Any]],
     xlabel: str,
     lang: str = "fr",
     theme: ChartTheme = LDC_THEME,
-) -> tuple[np.ndarray, float, float, float, float]:
+) -> tuple[npt.NDArray[np.float64], float, float, float, float]:
     """Trace l'histogramme de distribution de points avec moyenne et plage probable 80 %.
 
     Helper partagé (DRY) par `team_points_card` et `position_points_card`.
@@ -410,12 +449,12 @@ def _draw_points_histogram(
     """
     lang = _normalize_lang(lang)
     n_sims = len(sample_pts)
-    dist = np.bincount(sample_pts, minlength=25) / n_sims
+    dist = np.asarray(np.bincount(sample_pts, minlength=25) / n_sims, dtype=np.float64)
     nonzero = np.where(dist > 0)[0]
     p_min = max(0, int(nonzero[0]) - 1) if len(nonzero) else 0
     p_max = min(24, int(nonzero[-1]) + 1) if len(nonzero) else 24
     pts_range = np.arange(p_min, p_max + 1)
-    vals = 100.0 * dist[p_min:p_max + 1]
+    vals = 100.0 * dist[p_min : p_max + 1]
 
     mean_p = float(np.mean(sample_pts))
     std_p = float(np.std(sample_pts))
@@ -423,20 +462,29 @@ def _draw_points_histogram(
 
     bar_colors = [theme.c_play if (p10 <= p <= p90) else theme.c_tail for p in pts_range]
 
-    ax = fig.add_axes([0.07, 0.15, 0.88, 0.45], facecolor="none")
+    ax = fig.add_axes((0.07, 0.15, 0.88, 0.45), facecolor="none")
     ax.axvspan(p10 - 0.45, p90 + 0.45, color=theme.c_play, alpha=0.11, lw=0, zorder=1)
     ax.bar(pts_range, vals, color=bar_colors, width=0.72, zorder=3)
     ax.axvline(mean_p, color=theme.c_top8, linestyle="--", linewidth=2.0, zorder=4)
-    for p, v in zip(pts_range, vals):
+    for p, v in zip(pts_range, vals, strict=True):
         if v >= 2.5:
             # Fond discret uniquement si la ligne pointillée verticale coupe l'étiquette.
-            text_kwargs = (
-                dict(bbox=dict(facecolor=theme.bg_bottom, edgecolor="none", alpha=0.78, pad=1.0))
+            text_kwargs: dict[str, Any] = (
+                {"bbox": {"facecolor": theme.bg_bottom, "edgecolor": "none", "alpha": 0.78, "pad": 1.0}}
                 if abs(p - mean_p) < 0.45
                 else {}
             )
-            ax.text(p, v + 0.6, f"{v:.1f}", ha="center", va="bottom",
-                    fontsize=8.5, color=theme.txt, zorder=5, **text_kwargs)
+            ax.text(
+                float(p),
+                float(v) + 0.6,
+                f"{v:.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=8.5,
+                color=theme.txt,
+                zorder=5,
+                **text_kwargs,
+            )
 
     ax.set_xlim(p_min - 0.6, p_max + 0.6)
     y_max = max(float(vals.max()) * 1.25, 10.0)
@@ -453,8 +501,9 @@ def _draw_points_histogram(
 
     # Légende alignée entre les encadrés KPI et le graphe (couleurs strictement cohérentes).
     fig.lines.append(
-        plt.Line2D([0.07, 0.095], [0.630, 0.630], transform=fig.transFigure,
-                   color=theme.c_top8, linestyle="--", linewidth=2.0)
+        Line2D(
+            [0.07, 0.095], [0.630, 0.630], transform=fig.transFigure, color=theme.c_top8, linestyle="--", linewidth=2.0
+        )
     )
     if lang == "en":
         mean_legend = f"Mean: {mean_p:.1f} pts (σ = {std_p:.1f})"
@@ -475,16 +524,16 @@ def _draw_points_histogram(
 
 
 def team_card(
-    team,
-    sim,
-    table,
-    path,
-    n_sims=None,
-    rank_dist=None,
-    qualifications=None,
+    team: str,
+    sim: dict[str, Any],
+    table: list[dict[str, Any]],
+    path: Path | str,
+    n_sims: int | None = None,
+    rank_dist: npt.NDArray[np.float64] | None = None,
+    qualifications: dict[str, dict[str, float]] | None = None,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Enregistre la fiche de distribution des places finales (36e à gauche -> 1re à droite)."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
@@ -499,10 +548,10 @@ def team_card(
     dist = rank_dist[team_idx]
     q = qualifications[team]
     cur = next(r for r in table if r["team"] == team)
-    n_sims = n_sims or sim["ranks"].shape[0]
+    n_sims = n_sims or int(sim["ranks"].shape[0])
 
     fig = _new_fig((12, 6.75), theme=active_theme)
-    ax = fig.add_axes([0.07, 0.15, 0.88, 0.47], facecolor="none")
+    ax = fig.add_axes((0.07, 0.15, 0.88, 0.47), facecolor="none")
 
     places = np.arange(1, n_teams + 1)
     ax.axvspan(n_teams + 0.5, 24.5, color=active_theme.c_out, alpha=0.16, lw=0, zorder=1)
@@ -511,11 +560,19 @@ def team_card(
     ax.axvline(24.5, color=active_theme.c_out, linestyle="--", linewidth=1.1, alpha=0.70, zorder=2)
     ax.axvline(8.5, color=active_theme.c_top8, linestyle="--", linewidth=1.1, alpha=0.70, zorder=2)
 
-    ax.bar(places, 100 * dist, color=[_zone_color(p, active_theme) for p in places], width=0.72, zorder=3)
-    for p, v in zip(places, dist):
+    ax.bar(places, 100 * dist, color=[_zone_color(int(p), active_theme) for p in places], width=0.72, zorder=3)
+    for p, v in zip(places, dist, strict=True):
         if v >= 0.03:
-            ax.text(p, 100 * v + 0.6, f"{100 * v:.1f}", ha="center", va="bottom",
-                    fontsize=7.5, color=active_theme.txt, zorder=4)
+            ax.text(
+                float(p),
+                float(100 * v) + 0.6,
+                f"{100 * v:.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=7.5,
+                color=active_theme.txt,
+                zorder=4,
+            )
 
     # Axe inversé : pires classements à gauche (36e), meilleurs à droite (1er).
     ax.set_xlim(n_teams + 0.5, 0.5)
@@ -555,12 +612,42 @@ def team_card(
             ("QUALIFICATION DIRECTE", "Top 8", pct(q["top8"], "fr"), active_theme.c_top8),
         ]
 
-    ax.text(30.5, label_y, zone_out_txt, ha="center", va="top",
-            fontsize=8.5, fontweight="bold", color=active_theme.c_out, alpha=0.92, zorder=4)
-    ax.text(16.5, label_y, zone_play_txt, ha="center", va="top",
-            fontsize=8.5, fontweight="bold", color=active_theme.c_play, alpha=0.92, zorder=4)
-    ax.text(4.5, label_y, zone_top8_txt, ha="center", va="top",
-            fontsize=8.5, fontweight="bold", color=active_theme.c_top8, alpha=0.92, zorder=4)
+    ax.text(
+        30.5,
+        label_y,
+        zone_out_txt,
+        ha="center",
+        va="top",
+        fontsize=8.5,
+        fontweight="bold",
+        color=active_theme.c_out,
+        alpha=0.92,
+        zorder=4,
+    )
+    ax.text(
+        16.5,
+        label_y,
+        zone_play_txt,
+        ha="center",
+        va="top",
+        fontsize=8.5,
+        fontweight="bold",
+        color=active_theme.c_play,
+        alpha=0.92,
+        zorder=4,
+    )
+    ax.text(
+        4.5,
+        label_y,
+        zone_top8_txt,
+        ha="center",
+        va="top",
+        fontsize=8.5,
+        fontweight="bold",
+        color=active_theme.c_top8,
+        alpha=0.92,
+        zorder=4,
+    )
 
     y_step = 5 if y_max <= 25 else 10
     y_ticks = np.arange(0, y_max + 0.001, y_step)
@@ -597,15 +684,15 @@ def team_card(
 
 
 def team_points_card(
-    team,
-    sim,
-    table,
-    path,
-    n_sims=None,
-    qualifications=None,
+    team: str,
+    sim: dict[str, Any],
+    table: list[dict[str, Any]],
+    path: Path | str,
+    n_sims: int | None = None,
+    qualifications: dict[str, dict[str, float]] | None = None,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Enregistre la distribution des points finaux d'une équipe."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
@@ -614,20 +701,24 @@ def team_points_card(
 
     team_idx = sim["teams"].index(team)
     team_pts = sim["pts"][:, team_idx]
-    n_sims = n_sims or sim["ranks"].shape[0]
+    n_sims = n_sims or int(sim["ranks"].shape[0])
     q = qualifications[team]
     cur = next(r for r in table if r["team"] == team)
     max_possible = cur["pts"] + 3 * sum(1 for h, a in sim["remaining"] if team in (h, a))
 
     fig = _new_fig((12, 6.75), theme=active_theme)
-    xlabel = (
-        "Final points at end of league phase"
-        if lang == "en"
-        else "Nombre de points en fin de phase de ligue"
-    )
+    xlabel = "Final points at end of league phase" if lang == "en" else "Nombre de points en fin de phase de ligue"
     _, mean_p, std_p, p10, p90 = _draw_points_histogram(fig, team_pts, xlabel, lang=lang, theme=active_theme)
 
-    fig.text(0.07, 0.92, f"{team.upper()} — POINTS", fontsize=28, fontweight="bold", color=active_theme.txt, va="center")
+    fig.text(
+        0.07,
+        0.92,
+        f"{team.upper()} — POINTS",
+        fontsize=28,
+        fontweight="bold",
+        color=active_theme.txt,
+        va="center",
+    )
     if lang == "en":
         subtitle = (
             f"Current rank: {_ordinal_en(cur['rank'])}  ·  {cur['pts']} pts  ·  GD {cur['gd']:+d}  ·  "
@@ -669,13 +760,13 @@ def team_points_card(
 
 def position_points_card(
     position: int,
-    sim,
-    path,
-    n_sims=None,
-    pts_by_rank=None,
+    sim: dict[str, Any],
+    path: Path | str,
+    n_sims: int | None = None,
+    pts_by_rank: npt.NDArray[np.int32] | None = None,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Enregistre la distribution du nombre de points du club classé à la place `position` (1..36)."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
@@ -684,7 +775,7 @@ def position_points_card(
 
     n_teams = len(sim["teams"])
     pos_pts = pts_by_rank[:, position - 1]
-    n_sims = n_sims or sim["ranks"].shape[0]
+    n_sims = n_sims or int(sim["ranks"].shape[0])
 
     if lang == "en":
         pos_label = _ordinal_en(position)
@@ -726,13 +817,23 @@ def position_points_card(
         boxes = [
             ("AVERAGE POINTS", f"SD: {std_p:.1f} pts", f"{mean_p:.1f} pts", active_theme.c_top8),
             ("LIKELY RANGE (80% OF SCENARIOS)", "", f"{p10:.0f} - {p90:.0f} pts", active_theme.c_play),
-            ("MOST FREQUENT TOTAL", f"Probability: {pct(dist[mode_p], 'en')}", f"{mode_p} pts", active_theme.c_neutral),
+            (
+                "MOST FREQUENT TOTAL",
+                f"Probability: {pct(float(dist[mode_p]), 'en')}",
+                f"{mode_p} pts",
+                active_theme.c_neutral,
+            ),
         ]
     else:
         boxes = [
             ("POINTS MOYENS", f"Écart-type : {std_p:.1f} pts", f"{mean_p:.1f} pts", active_theme.c_top8),
             ("PLAGE PROBABLE (80 % DES SCÉNARIOS)", "", f"{p10:.0f} - {p90:.0f} pts", active_theme.c_play),
-            ("SCORE LE PLUS FRÉQUENT", f"Probabilité : {pct(dist[mode_p], 'fr')}", f"{mode_p} pts", active_theme.c_neutral),
+            (
+                "SCORE LE PLUS FRÉQUENT",
+                f"Probabilité : {pct(float(dist[mode_p]), 'fr')}",
+                f"{mode_p} pts",
+                active_theme.c_neutral,
+            ),
         ]
     _draw_kpi_boxes(fig, boxes, theme=active_theme)
 
@@ -769,7 +870,7 @@ def _format_rank_en(value: float | None) -> str:
     return f"{value:.1f}"
 
 
-def _team_match_scenario_value(entry: dict, outcome: str, metric: str) -> float | None:
+def _team_match_scenario_value(entry: dict[str, Any], outcome: str, metric: str) -> float | None:
     """Retourne la valeur conditionnelle pour une issue, du point de vue de l'équipe."""
     prefix = "rank" if metric == "rank" else metric
     if outcome == "draw":
@@ -789,16 +890,16 @@ def _team_match_scenario_value(entry: dict, outcome: str, metric: str) -> float 
 
 
 def team_important_matches_card(
-    team,
-    sim,
-    table,
-    path,
-    n_sims=None,
-    importance=None,
+    team: str,
+    sim: dict[str, Any],
+    table: list[dict[str, Any]],
+    path: Path | str,
+    n_sims: int | None = None,
+    importance: dict[str, list[dict[str, Any]]] | None = None,
     metric: str = "rank",
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Dessine les 10 matchs les plus influents, avec les trois issues conditionnelles.
 
     metric='top8' ou 'top24' affiche P(qualification | issue) en pourcentage.
@@ -813,7 +914,7 @@ def team_important_matches_card(
     if metric not in {"rank", "top8", "top24"}:
         raise ValueError(f"Métrique inconnue : {metric}")
 
-    n_sims = n_sims or sim["ranks"].shape[0]
+    n_sims = n_sims or int(sim["ranks"].shape[0])
     current = next(row for row in table if row["team"] == team)
     impact_key = {"rank": "importance", "top8": "top8_importance", "top24": "top24_importance"}[metric]
 
@@ -899,7 +1000,7 @@ def team_important_matches_card(
         y_title: float,
         section_title: str,
         headers: tuple[str, str, str],
-        rows: list[tuple[int, dict]],
+        rows: list[tuple[int, dict[str, Any]]],
         own: bool,
     ) -> float:
         fig.text(0.062, y_title, section_title, fontsize=11.0, fontweight="bold", color=active_theme.txt, va="center")
@@ -914,8 +1015,15 @@ def team_important_matches_card(
             (x_impact, impact_header, active_theme.muted),
         ):
             fig.text(
-                x, y_header, label, fontsize=header_font, fontweight="bold", color=color,
-                ha="left" if x == x_match else "center", va="center", linespacing=1.12,
+                x,
+                y_header,
+                label,
+                fontsize=header_font,
+                fontweight="bold",
+                color=color,
+                ha="left" if x == x_match else "center",
+                va="center",
+                linespacing=1.12,
             )
 
         y = y_header - 0.035
@@ -927,31 +1035,45 @@ def team_important_matches_card(
             entry = dict(original_entry)
             entry["_team"] = team
             rect_y = y - row_box_h / 2
-            fig.patches.append(Rectangle(
-                (0.052, rect_y), 0.896, row_box_h,
-                transform=fig.transFigure,
-                facecolor=("#ffffff12" if row_index % 2 == 0 else "#ffffff09"),
-                edgecolor="#ffffff18", linewidth=0.45,
-            ))
+            fig.patches.append(
+                Rectangle(
+                    (0.052, rect_y),
+                    0.896,
+                    row_box_h,
+                    transform=fig.transFigure,
+                    facecolor=("#ffffff12" if row_index % 2 == 0 else "#ffffff09"),
+                    edgecolor="#ffffff18",
+                    linewidth=0.45,
+                )
+            )
             fig.text(
-                x_match, y, f"{global_rank:02d}   {entry['home']} – {entry['away']}",
-                fontsize=7.9, color=active_theme.txt, va="center",
+                x_match,
+                y,
+                f"{global_rank:02d}   {entry['home']} – {entry['away']}",
+                fontsize=7.9,
+                color=active_theme.txt,
+                va="center",
             )
 
-            if own:
-                outcome_keys = ("team_win", "draw", "team_loss")
-            else:
-                outcome_keys = ("home_win", "draw", "away_win")
+            outcome_keys = ("team_win", "draw", "team_loss") if own else ("home_win", "draw", "away_win")
             values = [_team_match_scenario_value(entry, key, metric) for key in outcome_keys]
-            for x, value, color in zip((x_first, x_draw, x_third), values, (active_theme.c_top8, active_theme.c_play, active_theme.c_out)):
-                fig.text(x, y, formatter(value), fontsize=8.1, fontweight="bold", color=color,
-                         ha="center", va="center")
+            colors = (active_theme.c_top8, active_theme.c_play, active_theme.c_out)
+            for x, value, color in zip((x_first, x_draw, x_third), values, colors, strict=True):
+                fig.text(x, y, formatter(value), fontsize=8.1, fontweight="bold", color=color, ha="center", va="center")
 
             raw_impact = float(entry[impact_key])
             impact_value = raw_impact if metric == "rank" else 100.0 * raw_impact
             impact_text = f"+{impact_value:.1f}" if lang == "en" else f"+{impact_value:.1f}".replace(".", ",")
-            fig.text(x_impact, y, impact_text, fontsize=7.9, fontweight="bold", color=active_theme.txt,
-                     ha="center", va="center")
+            fig.text(
+                x_impact,
+                y,
+                impact_text,
+                fontsize=7.9,
+                fontweight="bold",
+                color=active_theme.txt,
+                ha="center",
+                va="center",
+            )
             y -= row_h
         return y - 0.045
 
@@ -976,7 +1098,10 @@ def team_important_matches_card(
     plt.close(fig)
 
 
-def _overview_team_order(table: list[dict], qualifications: dict[str, dict[str, float]]) -> list[str]:
+def _overview_team_order(
+    table: list[dict[str, Any]],
+    qualifications: dict[str, dict[str, float]],
+) -> list[str]:
     """Retourne les 36 équipes triées par ordre croissant de leur classement actuel (1er -> 36e)."""
     cur = {r["team"]: r for r in table}
     return sorted(
@@ -985,9 +1110,9 @@ def _overview_team_order(table: list[dict], qualifications: dict[str, dict[str, 
     )
 
 
-def _projected_ranks(sim: dict, qualifications: dict[str, dict[str, float]]) -> dict[str, int]:
+def _projected_ranks(sim: dict[str, Any], qualifications: dict[str, dict[str, float]]) -> dict[str, int]:
     """Calcule le rang final projeté (1..36) de chaque équipe selon ses points finaux moyens décroissants."""
-    teams = sim["teams"]
+    teams: list[str] = sim["teams"]
     mean_gd = {t: float(np.mean(sim["gd"][:, i])) for i, t in enumerate(teams)}
     ranked = sorted(
         teams,
@@ -1002,13 +1127,13 @@ def _projected_ranks(sim: dict, qualifications: dict[str, dict[str, float]]) -> 
 
 
 def overview(
-    sim,
-    table,
-    path,
-    qualifications=None,
+    sim: dict[str, Any],
+    table: list[dict[str, Any]],
+    path: Path | str,
+    qualifications: dict[str, dict[str, float]] | None = None,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Vue d'ensemble : les 36 équipes triées par ordre de leur classement actuel."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
@@ -1019,29 +1144,60 @@ def overview(
     n_teams = len(order)
 
     fig = _new_fig((13.6, 13), theme=active_theme, compact_waves=True)
-    ax = fig.add_axes([0.18, 0.05, 0.57, 0.84], facecolor="none")
+    ax = fig.add_axes((0.18, 0.05, 0.57, 0.84), facecolor="none")
     y = np.arange(n_teams)[::-1]
-    for yi, t in zip(y, order):
+    for yi, t in zip(y, order, strict=True):
         a, b, c = q[t]["top8"], q[t]["playoff"], q[t]["out"]
         ax.barh(yi, a, color=active_theme.c_top8, height=0.72)
         ax.barh(yi, b, left=a, color=active_theme.c_play, height=0.72)
         ax.barh(yi, c, left=a + b, color=active_theme.c_out, height=0.72)
         if a >= 0.08:
-            ax.text(a / 2, yi, pct(a, lang), ha="center", va="center",
-                    fontsize=8, color=active_theme.ink, fontweight="bold")
+            ax.text(
+                a / 2, yi, pct(a, lang), ha="center", va="center", fontsize=8, color=active_theme.ink, fontweight="bold"
+            )
         if b >= 0.09:
-            ax.text(a + b / 2, yi, pct(b, lang), ha="center", va="center",
-                    fontsize=8, color=active_theme.ink, fontweight="bold")
+            ax.text(
+                a + b / 2,
+                yi,
+                pct(b, lang),
+                ha="center",
+                va="center",
+                fontsize=8,
+                color=active_theme.ink,
+                fontweight="bold",
+            )
         if c >= 0.08:
-            ax.text(a + b + c / 2, yi, pct(c, lang), ha="center", va="center",
-                    fontsize=8, color=active_theme.txt, fontweight="bold")
+            ax.text(
+                a + b + c / 2,
+                yi,
+                pct(c, lang),
+                ha="center",
+                va="center",
+                fontsize=8,
+                color=active_theme.txt,
+                fontweight="bold",
+            )
         ax.text(-0.015, yi, t, ha="right", va="center", fontsize=11, color=active_theme.txt)
         rank_label = _ordinal_en(cur[t]["rank"]) if lang == "en" else f"{cur[t]['rank']}e"
-        ax.text(1.018, yi, f"{rank_label} · {cur[t]['pts']} pts", ha="left", va="center",
-                fontsize=10, color=active_theme.muted)
+        ax.text(
+            1.018,
+            yi,
+            f"{rank_label} · {cur[t]['pts']} pts",
+            ha="left",
+            va="center",
+            fontsize=10,
+            color=active_theme.muted,
+        )
         proj_label = _ordinal_en(proj_rank[t]) if lang == "en" else f"{proj_rank[t]}e"
-        ax.text(1.21, yi, f"{proj_label} · {q[t]['exp_pts']:.1f} pts", ha="left", va="center",
-                fontsize=10, color=active_theme.txt)
+        ax.text(
+            1.21,
+            yi,
+            f"{proj_label} · {q[t]['exp_pts']:.1f} pts",
+            ha="left",
+            va="center",
+            fontsize=10,
+            color=active_theme.txt,
+        )
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.7, n_teams - 0.3)
     ax.axis("off")
@@ -1071,8 +1227,15 @@ def overview(
 
     if active_theme.accent:
         fig.patches.append(
-            Rectangle((0.030, 0.914), 0.0055, 0.054, transform=fig.transFigure,
-                      facecolor=active_theme.accent, edgecolor="none", zorder=2)
+            Rectangle(
+                (0.030, 0.914),
+                0.0055,
+                0.054,
+                transform=fig.transFigure,
+                facecolor=active_theme.accent,
+                edgecolor="none",
+                zorder=2,
+            )
         )
     fig.text(0.045, 0.955, title, fontsize=24, fontweight="bold", color=active_theme.txt, va="center")
     fig.text(0.045, 0.925, subtitle, fontsize=13, color=active_theme.muted, va="center")
@@ -1098,9 +1261,9 @@ def overview(
 
 
 def _draw_qualification_by_points_bars(
-    fig,
-    by_pts: dict[str, np.ndarray],
-    x_points: np.ndarray,
+    fig: Figure,
+    by_pts: dict[str, npt.NDArray[np.float64]],
+    x_points: npt.NDArray[np.intp],
     xlabel: str,
     lang: str = "fr",
     theme: ChartTheme = LDC_THEME,
@@ -1114,18 +1277,53 @@ def _draw_qualification_by_points_bars(
     p_play = 100.0 * by_pts["playoff"][x_points]
     p_out = 100.0 * by_pts["out"][x_points]
 
-    ax = fig.add_axes([0.07, 0.14, 0.88, 0.45], facecolor="none")
+    ax = fig.add_axes((0.07, 0.14, 0.88, 0.45), facecolor="none")
     bar_w = 0.76
-    ax.bar(x_points, p_top8, width=bar_w, color=theme.c_top8, edgecolor=theme.bg_bottom, linewidth=0.8, zorder=3)
-    ax.bar(x_points, p_play, bottom=p_top8, width=bar_w, color=theme.c_play, edgecolor=theme.bg_bottom, linewidth=0.8, zorder=3)
-    ax.bar(x_points, p_out, bottom=p_top8 + p_play, width=bar_w, color=theme.c_out, edgecolor=theme.bg_bottom, linewidth=0.8, zorder=3)
+    ax.bar(
+        x_points,
+        p_top8,
+        width=bar_w,
+        color=theme.c_top8,
+        edgecolor=theme.bg_bottom,
+        linewidth=0.8,
+        zorder=3,
+    )
+    ax.bar(
+        x_points,
+        p_play,
+        bottom=p_top8,
+        width=bar_w,
+        color=theme.c_play,
+        edgecolor=theme.bg_bottom,
+        linewidth=0.8,
+        zorder=3,
+    )
+    ax.bar(
+        x_points,
+        p_out,
+        bottom=p_top8 + p_play,
+        width=bar_w,
+        color=theme.c_out,
+        edgecolor=theme.bg_bottom,
+        linewidth=0.8,
+        zorder=3,
+    )
 
-    for xi, a, b, c in zip(x_points, p_top8, p_play, p_out):
+    for xi, a, b, c in zip(x_points, p_top8, p_play, p_out, strict=True):
         for val, bottom, text_col in ((a, 0.0, theme.ink), (b, a, theme.ink), (c, a + b, theme.txt)):
             if 4.0 <= val <= 98.5:
                 fs = 7.5 if val < 6.5 else 8.5
-                ax.text(xi, bottom + val / 2.0, f"{val:.1f}", ha="center", va="center",
-                        fontsize=fs, fontweight="bold", color=text_col, zorder=4)
+                ax.text(
+                    xi,
+                    bottom + val / 2.0,
+                    f"{val:.1f}",
+                    ha="center",
+                    va="center",
+                    fontsize=fs,
+                    fontweight="bold",
+                    color=text_col,
+                    zorder=4,
+                )
 
     ax.set_xlim(int(x_points[0]) - 0.65, int(x_points[-1]) + 0.65)
     ax.set_ylim(0, 100)
@@ -1158,17 +1356,17 @@ def _draw_qualification_by_points_bars(
 
 
 def points_thresholds_card(
-    sim,
-    path,
-    n_sims=None,
-    pts_by_rank=None,
+    sim: dict[str, Any],
+    path: Path | str,
+    n_sims: int | None = None,
+    pts_by_rank: npt.NDArray[np.int32] | None = None,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Graphe global empilé à 100 % : issue finale (Top 8 / Barrages / Éliminé) selon le total de points."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
-    n_sims = n_sims or sim["ranks"].shape[0]
+    n_sims = n_sims or int(sim["ranks"].shape[0])
     thresholds = s.points_thresholds(sim, positions=(8, 16, 24), pts_by_rank=pts_by_rank)
     by_pts = s.qualification_by_points(sim)
     pts_axis = np.arange(len(by_pts["total"]))
@@ -1186,14 +1384,10 @@ def points_thresholds_card(
         p_max = min(int(valid_idx[-1]), int(mixed_idx[-1]) + 3)
     else:
         p_min, p_max = 6, 19
-    x = np.arange(p_min, p_max + 1)
+    x = np.arange(p_min, p_max + 1, dtype=np.intp)
 
     fig = _new_fig((12, 6.75), theme=active_theme)
-    xlabel = (
-        "Final points at end of league phase"
-        if lang == "en"
-        else "Nombre de points en fin de phase de ligue"
-    )
+    xlabel = "Final points at end of league phase" if lang == "en" else "Nombre de points en fin de phase de ligue"
     _draw_qualification_by_points_bars(fig, by_pts, x, xlabel, lang=lang, theme=active_theme)
 
     c_24, c_16, c_8 = active_theme.threshold_kpi_colors
@@ -1239,22 +1433,22 @@ def points_thresholds_card(
 
 
 def team_points_thresholds_card(
-    team,
-    sim,
-    table,
-    path,
-    n_sims=None,
-    qualifications=None,
+    team: str,
+    sim: dict[str, Any],
+    table: list[dict[str, Any]],
+    path: Path | str,
+    n_sims: int | None = None,
+    qualifications: dict[str, dict[str, float]] | None = None,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Graphe empilé à 100 % propre à une équipe : issue finale selon son total de points."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
     if qualifications is None:
         qualifications = s.qualification_probs(sim)
 
-    n_sims = n_sims or sim["ranks"].shape[0]
+    n_sims = n_sims or int(sim["ranks"].shape[0])
     cur = next(r for r in table if r["team"] == team)
     max_possible = cur["pts"] + 3 * sum(1 for h, a in sim["remaining"] if team in (h, a))
     by_pts = s.team_qualification_by_points(sim, team)
@@ -1265,31 +1459,31 @@ def team_points_thresholds_card(
     if len(valid_idx) == 0:
         valid_idx = np.where(by_pts["total"] > 0)[0]
     if len(valid_idx) == 0:
-        valid_idx = np.array([cur["pts"]], dtype=int)
+        valid_idx = np.array([cur["pts"]], dtype=np.intp)
 
     # Garde uniquement les totaux de points effectivement atteignables (au moins 1 occurrence valide).
-    x = valid_idx
+    x = valid_idx.astype(np.intp)
     p_top24_vec = by_pts["top8"] + by_pts["playoff"]
 
-    def _threshold_kpi(probs_vec: np.ndarray, title: str, col: str) -> tuple[str, str, str, str]:
+    def _threshold_kpi(probs_vec: npt.NDArray[np.float64], title: str, col: str) -> tuple[str, str, str, str]:
         if cur["pts"] in x and probs_vec[cur["pts"]] >= 0.995:
             if lang == "en":
-                return (title, f"With {cur['pts']} pts: {pct(probs_vec[cur['pts']], 'en')}", "Clinched", col)
-            return (title, f"Avec {cur['pts']} pts : {pct(probs_vec[cur['pts']], 'fr')}", "Déjà acquis", col)
+                return (title, f"With {cur['pts']} pts: {pct(float(probs_vec[cur['pts']]), 'en')}", "Clinched", col)
+            return (title, f"Avec {cur['pts']} pts : {pct(float(probs_vec[cur['pts']]), 'fr')}", "Déjà acquis", col)
         hitting = [int(p) for p in x if probs_vec[p] >= 0.5]
         if hitting:
             p_req = hitting[0]
             if lang == "en":
-                return (title, f"Odds at {p_req} pts: {pct(probs_vec[p_req], 'en')}", f"≥ {p_req} pts", col)
-            return (title, f"Chances à {p_req} pts : {pct(probs_vec[p_req], 'fr')}", f"≥ {p_req} pts", col)
+                return (title, f"Odds at {p_req} pts: {pct(float(probs_vec[p_req]), 'en')}", f"≥ {p_req} pts", col)
+            return (title, f"Chances à {p_req} pts : {pct(float(probs_vec[p_req]), 'fr')}", f"≥ {p_req} pts", col)
         best_p = int(x[np.argmax(probs_vec[x])])
         if probs_vec[best_p] < 0.001:
             if lang == "en":
                 return (title, f"Max reachable: {max_possible} pts", "Out of reach", col)
             return (title, f"Max atteignable : {max_possible} pts", "Hors portée", col)
         if lang == "en":
-            return (title, f"Max at {best_p} pts: {pct(probs_vec[best_p], 'en')}", f"> {best_p} pts", col)
-        return (title, f"Max à {best_p} pts : {pct(probs_vec[best_p], 'fr')}", f"> {best_p} pts", col)
+            return (title, f"Max at {best_p} pts: {pct(float(probs_vec[best_p]), 'en')}", f"> {best_p} pts", col)
+        return (title, f"Max à {best_p} pts : {pct(float(probs_vec[best_p]), 'fr')}", f"> {best_p} pts", col)
 
     fig = _new_fig((12, 6.75), theme=active_theme)
     xlabel = (
@@ -1343,29 +1537,30 @@ def team_points_thresholds_card(
 
 
 def objectives_card(
-    sim,
-    objectives,
-    path,
+    sim: dict[str, Any],
+    objectives: dict[str, int],
+    path: Path | str,
     lang: str = "fr",
     theme: ChartTheme | str | None = None,
-):
+) -> None:
     """Carte 'scénario' : probabilité de chaque objectif individuel et de tous ensemble."""
     lang = _normalize_lang(lang)
     active_theme = _resolve_theme(sim, theme)
-    labels, vals = [], []
+    labels: list[str] = []
+    vals: list[float] = []
     for team, rank in objectives.items():
         labels.append(f"{team} in top {rank}" if lang == "en" else f"{team} dans le top {rank}")
         vals.append(s.prob_objectives(sim, {team: rank}))
     joint = s.prob_objectives(sim, objectives)
 
     fig = _new_fig((12, 6.75), theme=active_theme)
-    ax = fig.add_axes([0.30, 0.14, 0.60, 0.48], facecolor="none")
-    all_labels = labels + ["All at once" if lang == "en" else "Tous à la fois"]
-    all_vals = vals + [joint]
+    ax = fig.add_axes((0.30, 0.14, 0.60, 0.48), facecolor="none")
+    all_labels = [*labels, "All at once" if lang == "en" else "Tous à la fois"]
+    all_vals = [*vals, joint]
     y = np.arange(len(all_labels))[::-1]
     cols = [active_theme.c_top8] * len(vals) + [active_theme.c_play]
     ax.barh(y, all_vals, color=cols, height=0.55)
-    for yi, v in zip(y, all_vals):
+    for yi, v in zip(y, all_vals, strict=True):
         ax.text(v + 0.015, yi, pct(v, lang), va="center", fontsize=20, fontweight="bold", color=active_theme.txt)
     ax.set_xlim(0, 1.15)
     ax.set_yticks(y)
@@ -1384,7 +1579,8 @@ def objectives_card(
         )
     else:
         title = "LE SCÉNARIO"
-        subtitle = f"Probabilité de chaque objectif en fin de phase de ligue  ·  {_matchday_date_label(sim, lang='fr', capitalize=True)}"
+        fr_label = _matchday_date_label(sim, lang="fr", capitalize=True)
+        subtitle = f"Probabilité de chaque objectif en fin de phase de ligue  ·  {fr_label}"
         footer = (
             "Simulation Monte Carlo, modèle Elo + loi de Poisson. 'Tous à la fois' "
             "tient compte du fait que les résultats des équipes s'influencent."

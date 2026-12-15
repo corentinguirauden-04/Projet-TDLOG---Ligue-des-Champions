@@ -15,10 +15,85 @@ function saveStoredChartLang(lang) {
   }
 }
 
+function readStoredCompetition() {
+  try {
+    const saved = window.localStorage.getItem("ldc_active_competition");
+    return saved === "europa_league" ? "europa_league" : "champions_league";
+  } catch (_err) {
+    return "champions_league";
+  }
+}
+
+function saveStoredCompetition(competitionId) {
+  try {
+    window.localStorage.setItem("ldc_active_competition", competitionId);
+  } catch (_err) {
+    // Ignore storage errors (navigation privée / restrictions navigateur).
+  }
+}
+
+const COMPETITION_CONFIG = {
+  champions_league: {
+    id: "champions_league",
+    badge: "LDC",
+    title: "OBSERVATOIRE LIGUE DES CHAMPIONS",
+    docTitle: "Ligue des Champions 2026-27 — Observatoire & Projections",
+    labelFr: "Ligue des Champions",
+    defaultTeam: "PSG",
+    defaultDuelA: "PSG",
+    defaultDuelB: "Bayern",
+    frenchClubs: ["PSG", "Lille", "Lens"],
+    frenchDesc: "Situation et perspectives de qualification pour le PSG, Lille et Lens.",
+    eloScaleHtml:
+      "<strong>Repères d'échelle :</strong> environ <strong>1 550</strong> pour un petit club européen, " +
+      "<strong>1 800</strong> pour un club régulier de Ligue des Champions, et <strong>2 000 à 2 150</strong> pour les grands favoris au titre.",
+    zoneColors: { top8: "vert", play: "jaune", out: "rose" },
+  },
+  europa_league: {
+    id: "europa_league",
+    badge: "UEL",
+    title: "OBSERVATOIRE EUROPA LEAGUE",
+    docTitle: "Europa League 2026-27 — Observatoire & Projections",
+    labelFr: "Europa League",
+    defaultTeam: "Lyon",
+    defaultDuelA: "Lyon",
+    defaultDuelB: "Juventus",
+    frenchClubs: ["Lyon", "Marseille", "Rennes"],
+    frenchDesc: "Situation et perspectives de qualification pour Lyon, Marseille et Rennes.",
+    eloScaleHtml:
+      "<strong>Repères d'échelle :</strong> environ <strong>1 450</strong> pour un petit club européen, " +
+      "<strong>1 700</strong> pour un club régulier d'Europa League, et <strong>1 840 à 1 900</strong> pour les grands favoris au titre.",
+    zoneColors: { top8: "émeraude", play: "orange", out: "rubis" },
+  },
+};
+
+const perCompetitionMemory = {
+  champions_league: {
+    selectedTeam: "PSG",
+    duelA: "PSG",
+    duelB: "Bayern",
+    calMatchday: null,
+    calClub: "",
+  },
+  europa_league: {
+    selectedTeam: "Lyon",
+    duelA: "Lyon",
+    duelB: "Juventus",
+    calMatchday: null,
+    calClub: "",
+  },
+};
+
+const initialComp = readStoredCompetition();
+const initialMeta = COMPETITION_CONFIG[initialComp] || COMPETITION_CONFIG.champions_league;
+
 const state = {
+  competitions: [],
+  activeCompetition: initialMeta.id,
+  frenchClubs: new Set(initialMeta.frenchClubs),
   sources: [],
   activeSource: "clubelo",
-  outputFolder: "champions_league/clubelo",
+  outputFolder: `${initialMeta.id}/clubelo`,
   chartLang: readStoredChartLang(),
   available: true,
   matchday: 4,
@@ -32,10 +107,10 @@ const state = {
   remaining: [],
   defaultElo: {},
   manualElo: {},
-  selectedTeam: "PSG",
+  selectedTeam: initialMeta.defaultTeam,
   selectedRankPos: 8,
-  duelA: "PSG",
-  duelB: "Bayern",
+  duelA: initialMeta.defaultDuelA,
+  duelB: initialMeta.defaultDuelB,
   activeChart: "classement",
   activeKeyMetric: "rank",
   tableFilter: "all",
@@ -49,18 +124,83 @@ const state = {
   liveSync: null,
 };
 
-const frenchClubs = new Set(["PSG", "Lille", "Lens"]);
+function getCompMeta(compId = state.activeCompetition) {
+  return COMPETITION_CONFIG[compId] || COMPETITION_CONFIG.champions_league;
+}
 
-const chartDescriptions = {
-  classement: "Probabilité pour le club de terminer à chacune des 36 places finales, de la 36e place à gauche jusqu'à la 1re place à droite (rose : élimination, jaune : barrages, vert : Top 8 direct).",
-  points: "Distribution du total de points en fin de phase de ligue. Le trait pointillé vert indique la moyenne attendue et les barres jaunes représentent la plage probable (80 % des scénarios).",
-  seuils_points: "Pour chaque total de points atteignable par ce club (en tenant compte de sa différence de buts actuelle), probabilité de finir directement en Top 8 (vert), en barrages (jaune) ou éliminé (rose).",
-  matchs_cles: "Les 10 rencontres à venir qui créent le plus grand écart de classement final moyen (en places) pour le club selon leur issue (1 / N / 2).",
-  matchs_cles_top8: "Les 10 rencontres à venir qui font le plus varier la probabilité du club de terminer dans le Top 8 (qualification directe) selon leur issue (1 / N / 2).",
-  matchs_cles_top24: "Les 10 rencontres à venir qui font le plus varier la probabilité du club de terminer dans le Top 24 (qualification en barrages ou mieux) selon leur issue (1 / N / 2).",
-  calendrier: "Affiches restantes du club avec les probabilités (Domicile / Nul / Extérieur) et l'écart de classement final moyen en jeu pour chacune des deux équipes.",
-  all: "Vue complète réunissant les 4 graphiques analytiques du club (classement, points, seuils de points et matchs décisifs selon l'indicateur choisi).",
-};
+function getChartDescriptions() {
+  const { top8, play, out } = getCompMeta().zoneColors;
+  return {
+    classement: `Probabilité pour le club de terminer à chacune des 36 places finales, de la 36e place à gauche jusqu'à la 1re place à droite (${out} : élimination, ${play} : barrages, ${top8} : Top 8 direct).`,
+    points: `Distribution du total de points en fin de phase de ligue. Le trait pointillé ${top8} indique la moyenne attendue et les barres ${play} représentent la plage probable (80 % des scénarios).`,
+    seuils_points: `Pour chaque total de points atteignable par ce club (en tenant compte de sa différence de buts actuelle), probabilité de finir directement en Top 8 (${top8}), en barrages (${play}) ou éliminé (${out}).`,
+    matchs_cles: "Les 10 rencontres à venir qui créent le plus grand écart de classement final moyen (en places) pour le club selon leur issue (1 / N / 2).",
+    matchs_cles_top8: "Les 10 rencontres à venir qui font le plus varier la probabilité du club de terminer dans le Top 8 (qualification directe) selon leur issue (1 / N / 2).",
+    matchs_cles_top24: "Les 10 rencontres à venir qui font le plus varier la probabilité du club de terminer dans le Top 24 (qualification en barrages ou mieux) selon leur issue (1 / N / 2).",
+    calendrier: "Affiches restantes du club avec les probabilités (Domicile / Nul / Extérieur) et l'écart de classement final moyen en jeu pour chacune des deux équipes.",
+    all: "Vue complète réunissant les 4 graphiques analytiques du club (classement, points, seuils de points et matchs décisifs selon l'indicateur choisi).",
+  };
+}
+
+function applyCompetitionBranding(compId = state.activeCompetition) {
+  const meta = getCompMeta(compId);
+  document.documentElement.dataset.competition = meta.id;
+  document.title = meta.docTitle;
+
+  const badge = document.getElementById("brand-badge");
+  if (badge) badge.textContent = meta.badge;
+
+  const title = document.getElementById("brand-title");
+  if (title) title.textContent = meta.title;
+
+  const frDesc = document.getElementById("french-focus-desc");
+  if (frDesc) frDesc.textContent = meta.frenchDesc;
+
+  const eloRule = document.getElementById("elo-scale-rule");
+  if (eloRule) eloRule.innerHTML = meta.eloScaleHtml;
+
+  const ovCap = document.getElementById("overview-chart-caption");
+  if (ovCap) {
+    ovCap.textContent =
+      `Vue synthétique des 36 équipes : probabilité de qualification directe en 8es (${meta.zoneColors.top8}), ` +
+      `de passage par les barrages (${meta.zoneColors.play}) ou d'élimination (${meta.zoneColors.out}).`;
+  }
+
+  const thCap = document.getElementById("thresholds-chart-caption");
+  if (thCap) {
+    thCap.textContent =
+      `Combien de points faut-il viser ? Pour chaque total final de points, ce graphique empilé indique la probabilité de terminer directement en 8es (${meta.zoneColors.top8}), ` +
+      `en barrages (${meta.zoneColors.play}) ou éliminé (${meta.zoneColors.out}).`;
+  }
+
+  const aboutHero = document.getElementById("about-hero-desc");
+  if (aboutHero) {
+    const prep = meta.id === "europa_league" ? "de l'Europa League" : "de la Ligue des Champions";
+    aboutHero.textContent =
+      `Cette application combine les résultats réels ${prep} avec une modélisation statistique ` +
+      `de toutes les rencontres restantes afin d'estimer les chances de chaque club.`;
+  }
+
+  const aboutSim = document.getElementById("about-sim-intro");
+  if (aboutSim && (state.played.length > 0 || state.remaining.length > 0)) {
+    aboutSim.textContent =
+      `Pour chaque scénario simulé, les ${state.played.length} matchs déjà joués sont conservés tels quels, ` +
+      `puis les ${state.remaining.length} matchs restants sont joués virtuellement :`;
+  }
+
+  const aboutKey = document.getElementById("about-key-matches-intro");
+  if (aboutKey && state.remaining.length > 0) {
+    aboutKey.innerHTML =
+      `Sur la fiche de chaque club, le graphique des <strong>Matchs clés</strong> classe les ` +
+      `${state.remaining.length} rencontres restantes selon leur impact sur le classement final du club :`;
+  }
+
+  document.querySelectorAll("#competition-switcher .comp-switch-btn").forEach(btn => {
+    const isActive = btn.dataset.competition === meta.id;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  });
+}
 
 function pct(val) {
   const p = val * 100;
@@ -81,13 +221,14 @@ function renderLiveSyncStatus() {
   const el = document.getElementById("live-sync-status");
   if (!el) return;
   const sync = state.liveSync;
+  const provider = sync && sync.provider ? sync.provider : "UEFA.com";
   if (!sync || !sync.configured) {
-    el.textContent = "Synchronisation des scores désactivée : clé API football-data.org manquante.";
+    el.textContent = `Synchronisation des scores (${provider}) désactivée : configuration manquante.`;
     el.className = "brand-sub live-sync-status muted";
     return;
   }
   if (!sync.connected) {
-    el.textContent = `API des résultats indisponible — dernier état conservé.${sync.error ? " " + sync.error : ""}`;
+    el.textContent = `Flux ${provider} indisponible — dernier état conservé.${sync.error ? " " + sync.error : ""}`;
     el.className = "brand-sub live-sync-status warning";
     return;
   }
@@ -103,7 +244,7 @@ function renderLiveSyncStatus() {
   const coverageLabel = sync.total_fixtures
     ? ` · ${sync.matched_fixtures}/${sync.total_fixtures} matchs reconnus`
     : "";
-  el.textContent = `Scores vérifiés à ${checkedAt} · contrôle toutes les ${sync.poll_seconds || 60} s${liveLabel}${coverageLabel}`;
+  el.textContent = `Sync ${provider} vérifiée à ${checkedAt} · contrôle toutes les ${sync.poll_seconds || 300} s${liveLabel}${coverageLabel}`;
   el.className = "brand-sub live-sync-status ok";
 }
 
@@ -130,6 +271,7 @@ function selectClubAndOpen(teamName) {
 }
 
 function formatHomeHeroDescription() {
+  const meta = getCompMeta();
   const total = state.totalMatchdays || 8;
   const inProg = state.matchdayInProgress;
   const completed = state.matchday ?? 0;
@@ -162,15 +304,35 @@ function formatHomeHeroDescription() {
     stage = "Au terme de la phase de ligue";
   }
 
-  return `${stage} (${detail}), explorez les chances de qualification de chacun des 36 clubs européens, le nombre de points nécessaires à chaque palier et les affiches les plus décisives.`;
+  const compLabel = meta.id === "europa_league" ? "d'Europa League" : "de Ligue des Champions";
+  return `${stage} (${detail}), explorez les chances de qualification de chacun des 36 clubs ${compLabel}, le nombre de points nécessaires à chaque palier et les affiches les plus décisives.`;
 }
 
-async function loadState(source = null) {
-  const query = source ? `?source=${encodeURIComponent(source)}` : "";
+async function loadState(source = null, competition = state.activeCompetition) {
+  const params = new URLSearchParams();
+  if (competition) params.set("competition", competition);
+  if (source) params.set("source", source);
+  const query = params.toString() ? `?${params.toString()}` : "";
   const res = await fetch(`/api/state${query}`);
   const data = await res.json();
 
-  if (state.projectionVersion !== null && data.projection_version !== state.projectionVersion) {
+  if (!res.ok) {
+    setStatus(data.error || "Impossible de charger l'état de la compétition.", "err");
+    return;
+  }
+
+  const prevComp = state.activeCompetition;
+  state.competitions = data.competitions || [];
+  state.activeCompetition = data.active_competition || competition || "champions_league";
+  saveStoredCompetition(state.activeCompetition);
+
+  if (Array.isArray(data.french_clubs)) {
+    state.frenchClubs = new Set(data.french_clubs);
+  } else {
+    state.frenchClubs = new Set(getCompMeta().frenchClubs);
+  }
+
+  if (prevComp !== state.activeCompetition || state.projectionVersion !== data.projection_version) {
     state.cacheBust = Date.now();
   }
   state.projectionVersion = data.projection_version ?? null;
@@ -188,6 +350,12 @@ async function loadState(source = null) {
   state.matchdayLabel = data.matchday_label || `après la ${state.matchday}e journée`;
   state.totalMatchdays = data.total_matchdays ?? 8;
   state.teams = data.teams || [];
+  state.played = data.played || [];
+  state.remaining = data.remaining || [];
+  state.defaultElo = data.default_elo || {};
+  state.manualElo = { ...(data.manual_elo || {}) };
+
+  applyCompetitionBranding(state.activeCompetition);
 
   const brandSub = document.getElementById("brand-matchday-sub");
   if (brandSub) {
@@ -205,13 +373,22 @@ async function loadState(source = null) {
   if (homeHeroDesc) {
     homeHeroDesc.textContent = formatHomeHeroDescription();
   }
-  state.played = data.played || [];
-  state.remaining = data.remaining || [];
-  state.defaultElo = data.default_elo || {};
-  state.manualElo = { ...(data.manual_elo || {}) };
 
-  if (state.teams.length > 0 && !state.teams.some(t => t.team === state.selectedTeam)) {
-    state.selectedTeam = state.teams[0].team;
+  const teamNames = new Set(state.teams.map(t => t.team));
+  const compMeta = getCompMeta();
+  if (state.teams.length > 0 && !teamNames.has(state.selectedTeam)) {
+    state.selectedTeam = teamNames.has(compMeta.defaultTeam) ? compMeta.defaultTeam : state.teams[0].team;
+  }
+  if (state.teams.length > 0 && !teamNames.has(state.duelA)) {
+    state.duelA = teamNames.has(compMeta.defaultDuelA) ? compMeta.defaultDuelA : state.teams[0].team;
+  }
+  if (state.teams.length > 1 && (!teamNames.has(state.duelB) || state.duelB === state.duelA)) {
+    state.duelB = teamNames.has(compMeta.defaultDuelB)
+      ? compMeta.defaultDuelB
+      : state.teams.find(t => t.team !== state.duelA)?.team || state.teams[0].team;
+  }
+  if (state.calClub && !teamNames.has(state.calClub)) {
+    state.calClub = "";
   }
 
   const toggleBtn = document.getElementById("toggle-manual-editor");
@@ -240,6 +417,33 @@ async function loadState(source = null) {
   renderCalendarFilter();
   renderCalendarMatchdays();
   renderCalendar();
+}
+
+async function switchCompetition(targetCompId) {
+  if (!COMPETITION_CONFIG[targetCompId] || targetCompId === state.activeCompetition) return;
+
+  perCompetitionMemory[state.activeCompetition] = {
+    selectedTeam: state.selectedTeam,
+    duelA: state.duelA,
+    duelB: state.duelB,
+    calMatchday: state.calMatchday,
+    calClub: state.calClub,
+  };
+
+  const targetMem = perCompetitionMemory[targetCompId] || {};
+  const targetMeta = getCompMeta(targetCompId);
+  state.activeCompetition = targetCompId;
+  state.selectedTeam = targetMem.selectedTeam || targetMeta.defaultTeam;
+  state.duelA = targetMem.duelA || targetMeta.defaultDuelA;
+  state.duelB = targetMem.duelB || targetMeta.defaultDuelB;
+  state.calMatchday = targetMem.calMatchday ?? null;
+  state.calClub = targetMem.calClub || "";
+  state.projectionVersion = null;
+  state.cacheBust = Date.now();
+
+  setStatus("");
+  applyCompetitionBranding(targetCompId);
+  await loadState(state.activeSource, targetCompId);
 }
 
 function chartUrl(relativePath) {
@@ -298,7 +502,7 @@ function renderSourceButtons() {
     btn.textContent = src.label;
     btn.onclick = () => {
       setStatus("");
-      loadState(src.id);
+      loadState(src.id, state.activeCompetition);
     };
     box.appendChild(btn);
   }
@@ -392,7 +596,7 @@ function renderHomeTiers() {
       cls: "out",
       badge: "Top 24 — Qualification aux barrages",
       title: "Sur le fil du rasoir",
-      explain: "Les clubs dont le destin bascule entre la qualification en barrages (24e) et l'élimination (~9 pts).",
+      explain: "Les clubs dont le destin bascule entre la qualification en barrages (24e) et l'élimination (~10 pts).",
       items: byTop24Border.map(t => ({
         team: t.team,
         meta: `Actuel : ${t.cur_rank}e (${t.cur_pts} pts) · Proj. : ${t.exp_pts.toFixed(1)} pts`,
@@ -433,7 +637,7 @@ function renderHomeTiers() {
 
 function renderFrenchFocus() {
   const box = document.getElementById("french-container");
-  const frTeams = state.teams.filter(t => frenchClubs.has(t.team));
+  const frTeams = state.teams.filter(t => state.frenchClubs.has(t.team));
   const rankLabel = state.matchdayInProgress
     ? `Classement (J${state.matchdayInProgress} en cours)`
     : `Classement J${state.matchday}`;
@@ -496,8 +700,11 @@ function renderClubExplorer() {
 
   document.getElementById("club-title").textContent = club.team;
   const gdSign = club.cur_gd >= 0 ? "+" : "";
+  const mdPrefix = state.matchdayInProgress
+    ? `Situation en cours de J${state.matchdayInProgress}`
+    : `Situation après ${state.matchday} journée${state.matchday > 1 ? "s" : ""}`;
   document.getElementById("club-subtitle").textContent =
-    `Situation après ${state.matchday} journées : ${club.cur_rank}e place · ${club.cur_pts} points · Différence de buts ${gdSign}${club.cur_gd} (${club.cur_gf} BP, ${club.cur_ga} BC)`;
+    `${mdPrefix} : ${club.cur_rank}e place · ${club.cur_pts} points · Différence de buts ${gdSign}${club.cur_gd} (${club.cur_gf} BP, ${club.cur_ga} BC)`;
 
   document.getElementById("club-kpis").innerHTML = `
     <div class="stat-tile">
@@ -523,6 +730,7 @@ function renderClubExplorer() {
   const metricBar = document.getElementById("club-key-metric-bar");
   const teamPath = `equipes/${club.slug}`;
   const display = document.getElementById("club-chart-display");
+  const chartDescs = getChartDescriptions();
 
   const keyMetricFile = state.activeKeyMetric === "top8"
     ? "matchs_cles_top8"
@@ -537,7 +745,7 @@ function renderClubExplorer() {
     renderClubUpcomingTab(club.team, captionEl, display);
   } else if (state.activeChart === "all") {
     if (zoomHint) zoomHint.style.display = "";
-    captionEl.textContent = chartDescriptions.all;
+    captionEl.textContent = chartDescs.all;
     display.innerHTML = `
       <div class="quad-chart-grid">
         <img src="${chartUrl(`${teamPath}/classement.png`)}" alt="Classement ${club.team}" onclick="openLightbox(this.src)">
@@ -549,7 +757,7 @@ function renderClubExplorer() {
   } else {
     if (zoomHint) zoomHint.style.display = "";
     const fileKey = state.activeChart === "matchs_cles" ? keyMetricFile : state.activeChart;
-    captionEl.textContent = chartDescriptions[fileKey] || chartDescriptions[state.activeChart];
+    captionEl.textContent = chartDescs[fileKey] || chartDescs[state.activeChart];
     const src = chartUrl(`${teamPath}/${fileKey}.png`);
     display.innerHTML = `
       <div class="single-chart-wrap">
@@ -625,7 +833,7 @@ function renderStandingsPage() {
     if (state.tableFilter === "top8") return t.top8 >= 0.5;
     if (state.tableFilter === "playoff") return t.playoff >= 0.4;
     if (state.tableFilter === "out") return t.out >= 0.4;
-    if (state.tableFilter === "fr") return frenchClubs.has(t.team);
+    if (state.tableFilter === "fr") return state.frenchClubs.has(t.team);
     return true;
   });
 
@@ -683,6 +891,7 @@ function renderDuelPage() {
   const b = state.teams.find(t => t.team === state.duelB) || state.teams[1] || state.teams[0];
   if (!a || !b) return;
 
+  const mdTag = state.matchdayInProgress ? `J${state.matchdayInProgress} en cours` : `J${state.matchday}`;
   const tbl = document.getElementById("duel-summary-table");
   tbl.innerHTML = `
     <table class="duel-Comp-table">
@@ -696,7 +905,7 @@ function renderDuelPage() {
       <tbody>
         <tr>
           <td><strong>${a.cur_rank}e (${a.cur_pts} pts)</strong></td>
-          <td style="color: var(--muted);">Classement actuel (J${state.matchday})</td>
+          <td style="color: var(--muted);">Classement actuel (${mdTag})</td>
           <td><strong>${b.cur_rank}e (${b.cur_pts} pts)</strong></td>
         </tr>
         <tr>
@@ -735,11 +944,10 @@ function renderDuelPage() {
 
 function renderCalendarFilter() {
   const sel = document.getElementById("calendar-club-filter");
-  const currentVal = sel.value;
   const names = [...state.teams].map(t => t.team).sort((a, b) => a.localeCompare(b, "fr"));
   sel.innerHTML = `<option value="">Tous les clubs (36)</option>` +
     names.map(n => `<option value="${n}">${n}</option>`).join("");
-  sel.value = currentVal;
+  sel.value = names.includes(state.calClub) ? state.calClub : "";
 }
 
 function renderCalendarMatchdays() {
@@ -1013,7 +1221,7 @@ function renderCalendar() {
       ? `
         <div class="cal-legend">
           <span class="cal-legend-item"><span class="legend-swatch" style="background: var(--top8);"></span>Domicile</span>
-          <span class="cal-legend-item"><span class="legend-swatch" style="background: #6f82cf;"></span>Nul</span>
+          <span class="cal-legend-item"><span class="legend-swatch" style="background: var(--draw);"></span>Nul</span>
           <span class="cal-legend-item"><span class="legend-swatch" style="background: var(--play);"></span>Extérieur</span>
           <span class="cal-legend-item"><span class="legend-swatch" style="background: var(--out);"></span>Choc décisif (≥ 6.7 pl.)</span>
         </div>
@@ -1097,6 +1305,10 @@ function renderCalendar() {
 }
 
 /* Écouteurs d'événements */
+document.querySelectorAll("#competition-switcher .comp-switch-btn").forEach(btn => {
+  btn.onclick = () => switchCompetition(btn.dataset.competition);
+});
+
 document.querySelectorAll("#main-nav .nav-tab").forEach(btn => {
   btn.onclick = () => navigateTo(btn.dataset.page);
 });
@@ -1112,7 +1324,11 @@ document.getElementById("toggle-manual-editor").onclick = () => {
 document.getElementById("elo-editor-search").oninput = () => renderManualEditor();
 
 document.getElementById("reset-default-elo-btn").onclick = async () => {
-  const res = await fetch("/api/reset-manual", { method: "POST" });
+  const res = await fetch("/api/reset-manual", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ competition: state.activeCompetition }),
+  });
   const data = await res.json();
   if (data.ok) {
     state.manualElo = { ...data.manual_elo };
@@ -1130,7 +1346,11 @@ async function triggerSimulation(customElo = null) {
   setStatus(`Calcul de ${nSims.toLocaleString("fr-FR")} scénarios en cours...`);
 
   try {
-    const body = { source: state.activeSource, n_sims: nSims };
+    const body = {
+      competition: state.activeCompetition,
+      source: state.activeSource,
+      n_sims: nSims,
+    };
     if (customElo) body.custom_elo = customElo;
 
     const res = await fetch("/api/simulate", {
@@ -1144,7 +1364,7 @@ async function triggerSimulation(customElo = null) {
       return;
     }
     state.cacheBust = Date.now();
-    await loadState(state.activeSource);
+    await loadState(state.activeSource, state.activeCompetition);
     setStatus(`Projections mises à jour (${nSims.toLocaleString("fr-FR")} scénarios).`, "ok");
   } catch (err) {
     setStatus("Erreur de connexion au serveur.", "err");
@@ -1295,7 +1515,8 @@ document.getElementById("cal-next-md").onclick = () => {
   }
 };
 
-loadState();
+applyCompetitionBranding(state.activeCompetition);
+loadState(null, state.activeCompetition);
 
 // Vérifie régulièrement les nouveaux scores et recharge l'état de l'application.
 // Le serveur applique son propre cache : un seul appel fournisseur toutes les cinq minutes,
@@ -1310,7 +1531,7 @@ window.setInterval(async () => {
 
   livePollInProgress = true;
   try {
-    await loadState(state.activeSource);
+    await loadState(state.activeSource, state.activeCompetition);
   } catch (err) {
     console.error("Actualisation automatique impossible :", err);
   } finally {

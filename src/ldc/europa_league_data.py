@@ -3,11 +3,13 @@
 Source des matchs : UEFA.com (`competitionId=14`, `seasonYear=2027`, mise à jour après J6).
 Convention : "Domicile - Extérieur", la première équipe reçoit.
 """
+
 from __future__ import annotations
 
 import json
 import urllib.request
 from datetime import date
+from typing import Any
 
 from ldc.config import UEFA_UEL_MATCHES_URL
 from ldc.data import _split_result
@@ -291,7 +293,7 @@ def fetch_uefa_matches(
         count = len(raw_matches) if isinstance(raw_matches, list) else type(raw_matches).__name__
         raise ValueError(f"Réponse UEFA UEL inattendue : {count} matchs reçus (144 attendus).")
 
-    def _matchday_order(match: dict) -> int:
+    def _matchday_order(match: dict[str, Any]) -> int:
         md = match.get("matchday") or {}
         if md.get("orderInRound") is not None:
             return int(md["orderInRound"])
